@@ -1,0 +1,155 @@
+// 砚 Inkpad · 契约模块（Swift）
+// 对应《前后端接口契约》3.1、4.2 中与 M0-1 渲染管线直接相关的 DTO 与协议。
+//
+// 约束（契约 1.1、D1/D3）：
+//   - 本模块只含协议与 DTO，不含实现代码
+//   - 不依赖 UI、数据库、protobuf、zstd、文件系统 API
+//   - 主键 String（ULID 26 位），时间 Int64 epoch 毫秒 UTC
+//   - 笔迹坐标 Int（0–32767 归一化定点）
+
+import Foundation
+
+// MARK: - 坐标与包围盒
+
+/// 整数包围盒（归一化坐标），对应契约 RectI。
+public struct RectI: Equatable, Sendable {
+    public var x: Int
+    public var y: Int
+    public var w: Int
+    public var h: Int
+
+    public init(x: Int, y: Int, w: Int, h: Int) {
+        self.x = x
+        self.y = y
+        self.w = w
+        self.h = h
+    }
+}
+
+// MARK: - 工具枚举
+
+/// 笔型（契约 3.1 StrokeDTO.tool）。
+public enum StrokeTool: String, Sendable, CaseIterable {
+    case pen
+    case pencil
+    case highlighter
+    case laser
+    case eraser
+}
+
+// MARK: - 紧凑点缓冲
+
+/// 紧凑点数组，按 8 字节对齐打包（契约 3.1 PointBuffer）。
+/// 单点：x Int16 + y Int16 + pressure UInt8 + dtMs UInt8 + 2 字节对齐填充。
+public struct PointBuffer: Equatable, Sendable {
+    /// 已打包的字节流（每点 8 字节）。
+    public var bytes: Data
+
+    public init(bytes: Data) {
+        self.bytes = bytes
+    }
+
+    /// 点数量。
+    public var count: Int { bytes.count / 8 }
+}
+
+// MARK: - 笔迹 DTO
+
+/// 单条笔迹（契约 3.1 StrokeDTO）。
+public struct StrokeDTO: Equatable, Sendable {
+    public var id: String
+    public var tool: StrokeTool
+    public var color: String          // #RRGGBBAA
+    public var baseWidthMm: Double
+    public var bbox: RectI
+    public var points: PointBuffer
+    public var createdAt: Int64       // epoch 毫秒 UTC
+
+    public init(
+        id: String,
+        tool: StrokeTool,
+        color: String,
+        baseWidthMm: Double,
+        bbox: RectI,
+        points: PointBuffer,
+        createdAt: Int64
+    ) {
+        self.id = id
+        self.tool = tool
+        self.color = color
+        self.baseWidthMm = baseWidthMm
+        self.bbox = bbox
+        self.points = points
+        self.createdAt = createdAt
+    }
+}
+
+// MARK: - 保存结果
+
+/// saveStrokes 返回（契约 4.2）。
+public struct SaveResult: Equatable, Sendable {
+    public var revision: Int
+    public var affectedChunks: [Int]
+
+    public init(revision: Int, affectedChunks: [Int]) {
+        self.revision = revision
+        self.affectedChunks = affectedChunks
+    }
+}
+
+// MARK: - 分页结构
+
+/// 分页返回（契约 2.3）。
+public struct PageOf<T>: Sendable {
+    public var items: [T]
+    public var nextCursor: String?
+
+    public init(items: [T], nextCursor: String?) {
+        self.items = items
+        self.nextCursor = nextCursor
+    }
+}
+
+// MARK: - PageRepository 协议（M0-1 依赖面）
+
+/// 页面仓储协议。前端渲染层只依赖本协议，不感知业务实现。
+/// 落库走 saveStrokes，≤64 笔/批（契约 2.5）。
+public protocol PageRepository: Sendable {
+    func listPages(notebookId: String, cursor: String?, limit: Int) async throws -> PageOf<PageMetaDTO>
+    func loadStrokes(pageId: String, chunkIndex: Int) async throws -> [StrokeDTO]
+    func saveStrokes(pageId: String, strokes: [StrokeDTO], expectedRevision: Int) async throws -> SaveResult
+}
+
+// MARK: - 页面元数据 DTO（saveStrokes 调用链所需的最小类型）
+
+public struct PageMetaDTO: Equatable, Sendable {
+    public var id: String
+    public var notebookId: String
+    public var title: String
+    public var revision: Int
+
+    public init(id: String, notebookId: String, title: String, revision: Int) {
+        self.id = id
+        self.notebookId = notebookId
+        self.title = title
+        self.revision = revision
+    }
+}
+
+// MARK: - 领域错误（契约 2.4，渲染层可见的错误类型）
+
+public enum DomainError: Error, Sendable, Equatable {
+    case notFound(entity: String, id: String)
+    case conflict(reason: ConflictReason, detail: String?)
+    case corrupted(target: String)
+    case unsupported(feature: String)
+    case quotaExceeded(scope: String)
+    case cancelled
+    case io(path: String?)
+}
+
+public enum ConflictReason: String, Sendable, Equatable {
+    case revisionMismatch
+    case duplicateImport
+    case schemaTooNew
+}

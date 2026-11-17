@@ -1,0 +1,113 @@
+// 砚 Inkpad · 契约模块（Kotlin）
+// 对应《前后端接口契约》3.1、4.2 中与 M0-1 渲染管线直接相关的 DTO 与接口。
+//
+// 约束（契约 1.1、D1/D3）：
+//   - 本模块只含接口与 DTO，不含实现代码
+//   - 不依赖 UI、数据库、protobuf、zstd、文件系统 API
+
+package com.inkpad.contract
+
+// MARK: - 包围盒
+
+/** 整数包围盒（归一化坐标），对应契约 RectI。 */
+data class RectI(
+    val x: Int,
+    val y: Int,
+    val w: Int,
+    val h: Int,
+)
+
+// MARK: - 工具枚举
+
+/** 笔型（契约 3.1 StrokeDTO.tool）。 */
+enum class StrokeTool { PEN, PENCIL, HIGHLIGHTER, LASER, ERASER }
+
+// MARK: - 紧凑点缓冲
+
+/**
+ * 紧凑点数组，按 8 字节对齐打包（契约 3.1 PointBuffer）。
+ * 单点：x Int16 + y Int16 + pressure UInt8 + dtMs UInt8 + 2 字节对齐填充。
+ */
+data class PointBuffer(val bytes: ByteArray) {
+    val count: Int get() = bytes.size / 8
+
+    override fun equals(other: Any?): Boolean =
+        other is PointBuffer && bytes.contentEquals(other.bytes)
+
+    override fun hashCode(): Int = bytes.contentHashCode()
+}
+
+// MARK: - 笔迹 DTO
+
+/** 单条笔迹（契约 3.1 StrokeDTO）。 */
+data class StrokeDTO(
+    val id: String,
+    val tool: StrokeTool,
+    val color: String,          // #RRGGBBAA
+    val baseWidthMm: Double,
+    val bbox: RectI,
+    val points: PointBuffer,
+    val createdAt: Long,        // epoch 毫秒 UTC
+)
+
+// MARK: - 保存结果
+
+/** saveStrokes 返回（契约 4.2）。 */
+data class SaveResult(
+    val revision: Int,
+    val affectedChunks: List<Int>,
+)
+
+// MARK: - 分页结构
+
+/** 分页返回（契约 2.3）。 */
+data class PageOf<T>(
+    val items: List<T>,
+    val nextCursor: String?,
+)
+
+// MARK: - 页面元数据 DTO
+
+data class PageMetaDTO(
+    val id: String,
+    val notebookId: String,
+    val title: String,
+    val revision: Int,
+)
+
+// MARK: - PageRepository 接口（M0-1 依赖面）
+
+/** 页面仓储接口。前端渲染层只依赖本接口，不感知业务实现。 */
+interface PageRepository {
+    suspend fun listPages(
+        notebookId: String,
+        cursor: String?,
+        limit: Int = 50,
+    ): PageOf<PageMetaDTO>
+
+    suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO>
+
+    suspend fun saveStrokes(
+        pageId: String,
+        strokes: List<StrokeDTO>,
+        expectedRevision: Int,
+    ): SaveResult
+}
+
+// MARK: - 领域错误（契约 2.4）
+
+sealed class DomainError : Exception() {
+    data class NotFound(val entity: String, val id: String) : DomainError()
+    data class Conflict(val reason: ConflictReason, val detail: String?) : DomainError()
+    data class Corrupted(val target: String) : DomainError()
+    data class Unsupported(val feature: String) : DomainError()
+    data class QuotaExceeded(val scope: String) : DomainError()
+    object Cancelled : DomainError()
+    data class Io(val path: String?) : DomainError()
+}
+
+enum class ConflictReason {
+    REVISION_MISMATCH,
+    DUPLICATE_IMPORT,
+    SCHEMA_TOO_NEW,
+}

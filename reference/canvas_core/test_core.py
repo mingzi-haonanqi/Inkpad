@@ -1,0 +1,108 @@
+"""CanvasCore 算法层单元测试（自测脚本）。
+
+跑通 contract-cases/canvas_core_cases.json 定义的用例，
+并做额外的属性断言。运行：python -m reference.canvas_core.test_core
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+from .point import Point, pack, unpack
+from .sampling import predict_next
+from .smoothing import smooth
+from .simplify import simplify
+from .width import width_at, widths_for_stroke
+
+_CASES_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
+)
+
+
+def _load_cases():
+    with open(_CASES_PATH, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _pts(specs):
+    return [Point(s["x"], s["y"], s.get("pressure", 100), s.get("dt_ms", 8)) for s in specs]
+
+
+def _run():
+    data = _load_cases()
+    cases = data["cases"]
+    passed = 0
+    failed = 0
+
+    for c in cases:
+        alg = c["algorithm"]
+        try:
+            if alg == "sampling.predict_next":
+                pts = _pts(c["input_points"])
+                out = predict_next(pts, c.get("frames", 1))
+                assert out is not None
+                assert out.x == c["expected"]["x"], f"x={out.x} 期望 {c['expected']['x']}"
+                assert out.y == c["expected"]["y"], f"y={out.y} 期望 {c['expected']['y']}"
+            elif alg == "simplify.simplify":
+                pts = _pts(c["input_points"])
+                out = simplify(pts, c["epsilon"])
+                kept = [pts.index(p) for p in out]
+                assert kept == c["expected_kept_indices"], f"kept={kept}"
+            elif alg == "width.width_at":
+                for wc in c["cases"]:
+                    w = width_at(c["base"], wc["pressure"])
+                    assert abs(w - wc["expected"]) < 1e-9, f"width={w} 期望 {wc['expected']}"
+            elif alg == "smoothing.smooth":
+                pts = _pts(c["input_points"])
+                out = smooth(pts)
+                assert out[0].x == c["expected_first"]["x"]
+                assert out[0].y == c["expected_first"]["y"]
+                assert out[-1].x == c["expected_last"]["x"]
+                assert out[-1].y == c["expected_last"]["y"]
+            else:
+                raise AssertionError(f"未知算法 {alg}")
+            passed += 1
+            print(f"  PASS  [{c['id']}] {c['name']}")
+        except AssertionError as e:
+            failed += 1
+            print(f"  FAIL  [{c['id']}] {c['name']} -> {e}")
+
+    # 额外属性断言
+    print("\n--- 额外属性断言 ---")
+    # PointBuffer 往返
+    orig = [Point(100, 200, 255, 8), Point(101, 201, 0, 9)]
+    buf = pack(orig)
+    rt = unpack(buf)
+    assert rt == orig, "PointBuffer 往返不一致"
+    assert len(buf) == 16, "每点 8 字节"
+    print("  PASS  PointBuffer 8 字节对齐往返一致")
+
+    # 笔宽收笔衰减
+    pts = [Point(0, 0, 255, 8)] * 5
+    w = widths_for_stroke(2.0, pts)
+    assert w[-1] == pytest_approx(0.30 * 2.0), f"收笔末点应衰减至 30%，实际 {w[-1]}"
+    assert w[0] == pytest_approx(0.5 * 2.0), f"起笔首点应从 50% 渐入，实际 {w[0]}"
+    print("  PASS  笔宽起笔 50% 渐入 / 收笔 30% 衰减")
+
+    print(f"\n结果：{passed} 通过，{failed} 失败（不含额外断言）")
+    if failed:
+        sys.exit(1)
+
+
+def pytest_approx(v):
+    """兼容无 pytest 环境的近似比较包装。"""
+    return _Approx(v)
+
+
+class _Approx:
+    def __init__(self, v):
+        self.v = v
+        self.tol = 1e-6
+
+    def __eq__(self, other):
+        return abs(other - self.v) < self.tol
+
+
+if __name__ == "__main__":
+    _run()

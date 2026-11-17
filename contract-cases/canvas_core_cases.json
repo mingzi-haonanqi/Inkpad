@@ -1,0 +1,55 @@
+{
+  "$schema": "https://example.invalid/inkpad-contract-case.schema.json",
+  "version": "1.0.0",
+  "description": "M0-1 CanvasCore 算法一致性测试向量（双端共享单一副本）",
+  "cases": [
+    {
+      "id": "predict-001",
+      "name": "预测点：三点匀速直线外推 1 帧",
+      "algorithm": "sampling.predict_next",
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 110, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+      ],
+      "frames": 1,
+      "expected": {"x": 130, "y": 100}
+    },
+    {
+      "id": "simplify-001",
+      "name": "RDP 简化：共线点坍缩，首末保留",
+      "algorithm": "simplify.simplify",
+      "epsilon": 0.6,
+      "input_points": [
+        {"x": 0, "y": 0, "pressure": 100, "dt_ms": 8},
+        {"x": 1, "y": 0, "pressure": 100, "dt_ms": 8},
+        {"x": 2, "y": 0, "pressure": 100, "dt_ms": 8},
+        {"x": 3, "y": 0, "pressure": 100, "dt_ms": 8},
+        {"x": 4, "y": 0, "pressure": 100, "dt_ms": 8}
+      ],
+      "expected_kept_indices": [0, 4]
+    },
+    {
+      "id": "width-001",
+      "name": "笔宽映射：满压 1.0 → base，零压 → 0.3*base",
+      "algorithm": "width.width_at",
+      "base": 2.0,
+      "cases": [
+        {"pressure": 1.0, "expected": 2.0},
+        {"pressure": 0.0, "expected": 0.6}
+      ]
+    },
+    {
+      "id": "smooth-endpoints-001",
+      "name": "平滑：首末点不滤波（原样保留）",
+      "algorithm": "smoothing.smooth",
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 110, "y": 105, "pressure": 100, "dt_ms": 8},
+        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+      ],
+      "expected_first": {"x": 100, "y": 100},
+      "expected_last": {"x": 120, "y": 100}
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+// 砚 Inkpad · InMemoryFake（Kotlin）
+// 契约 4.2 的假实现，供前端在无数据库环境下独立开发（契约九）。
+// 仅内存存储，不落盘；saveStrokes 校验 expectedRevision 并维护 revision 递增。
+// 本实现不包含任何数据库/文件 API，满足 D3。
+
+package com.inkpad.contract
+
+/** 内存版 PageRepository 假实现，供前端独立开发与契约测试。 */
+class InMemoryPageRepository : PageRepository {
+
+    private val pages = LinkedHashMap<String, PageMetaDTO>()
+    private val strokes = LinkedHashMap<String, MutableList<StrokeDTO>>()
+    private val revisions = HashMap<String, Int>()
+
+    override suspend fun listPages(
+        notebookId: String,
+        cursor: String?,
+        limit: Int,
+    ): PageOf<PageMetaDTO> {
+        val items = pages.values
+            .filter { it.notebookId == notebookId }
+            .sortedBy { it.id }
+        return PageOf(items.take(limit), null)
+    }
+
+    override suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO> {
+        val all = strokes[pageId] ?: return emptyList()
+        val start = chunkIndex * 512
+        if (start >= all.size) return emptyList()
+        val end = minOf(start + 512, all.size)
+        return all.subList(start, end)
+    }
+
+    override suspend fun saveStrokes(
+        pageId: String,
+        strokes: List<StrokeDTO>,
+        expectedRevision: Int,
+    ): SaveResult {
+        val current = revisions[pageId] ?: 0
+        if (current != expectedRevision) {
+            throw DomainError.Conflict(
+                ConflictReason.REVISION_MISMATCH,
+                "expected $expectedRevision, actual $current",
+            )
+        }
+        val existing = this.strokes.getOrPut(pageId) { mutableListOf() }
+        existing.addAll(strokes)
+        val next = current + 1
+        revisions[pageId] = next
+        return SaveResult(next, listOf(existing.size / 512))
+    }
+
+    /** 测试辅助：预置页面。 */
+    fun seedPage(meta: PageMetaDTO) {
+        pages[meta.id] = meta
+    }
+}
