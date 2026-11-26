@@ -1,0 +1,50 @@
+{
+  "version": "1.0.0",
+  "description": "设备参数表（前端 6.7）：按机型标识匹配，未命中用默认档。predictionFrames：60Hz 屏取 1，120Hz 屏取 1–2。",
+  "_default": {
+    "smoothing": { "minCutoff": 1.0, "beta": 0.007, "dCutoff": 1.0 },
+    "predictionFrames": 1,
+    "widthScale": 1.0,
+    "eraserRadiusScale": 1.0,
+    "palmAreaThreshold": 1.2
+  },
+  "devices": {
+    "iPad Pro 120Hz": {
+      "smoothing": { "minCutoff": 1.0, "beta": 0.007, "dCutoff": 1.0 },
+      "predictionFrames": 2,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    },
+    "iPhone 120Hz": {
+      "predictionFrames": 2,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    },
+    "Android 120Hz": {
+      "predictionFrames": 2,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    },
+    "iPad 60Hz": {
+      "predictionFrames": 1,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    },
+    "iPhone 60Hz": {
+      "predictionFrames": 1,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    },
+    "Android 60Hz": {
+      "predictionFrames": 1,
+      "widthScale": 1.0,
+      "eraserRadiusScale": 1.0,
+      "palmAreaThreshold": 1.2
+    }
+  }
+}

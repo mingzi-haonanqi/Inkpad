@@ -1,7 +1,7 @@
 {
   "$schema": "https://example.invalid/inkpad-contract-case.schema.json",
   "version": "1.0.0",
-  "description": "M0-1 CanvasCore 算法一致性测试向量（双端共享单一副本）",
+  "description": "M0 CanvasCore 算法一致性测试向量（双端共享单一副本，覆盖 M0-1/M0-2）",
   "cases": [
     {
       "id": "predict-001",
@@ -50,6 +50,41 @@
       ],
       "expected_first": {"x": 100, "y": 100},
       "expected_last": {"x": 120, "y": 100}
+    },
+    {
+      "id": "predict-turn-001",
+      "name": "预测点：快速转向（速度方向反转）不应产生过冲回勾",
+      "algorithm": "sampling.predict_next",
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 110, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+      ],
+      "frames": 1,
+      "expected": {"x": 130, "y": 100}
+    },
+    {
+      "id": "merge-001",
+      "name": "事件合并：单帧多点稳定排序后一次性返回",
+      "algorithm": "merger.flush",
+      "input_points": [
+        {"x": 10, "y": 10, "pressure": 100, "dt_ms": 8},
+        {"x": 20, "y": 20, "pressure": 100, "dt_ms": 8},
+        {"x": 30, "y": 30, "pressure": 100, "dt_ms": 8}
+      ],
+      "expected_count": 3,
+      "expected_first": {"x": 10, "y": 10},
+      "expected_last": {"x": 30, "y": 30}
+    },
+    {
+      "id": "device-params-001",
+      "name": "设备参数表：120Hz 机型 predictionFrames=2，60Hz 机型=1",
+      "algorithm": "device.match",
+      "cases": [
+        {"device": "iPad Pro 120Hz", "expected_prediction_frames": 2},
+        {"device": "iPhone 60Hz", "expected_prediction_frames": 1},
+        {"device": "unknown-device", "expected_prediction_frames": 1}
+      ]
     }
   ]
 }

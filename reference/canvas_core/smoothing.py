@@ -59,7 +59,6 @@ def smooth(points: List[Point]) -> List[Point]:
         if mag > 1e-6 and pmag > 1e-6:
             cos_angle = (dx * prev_dx + dy * prev_dy) / (mag * pmag)
             cos_angle = max(-1.0, min(1.0, cos_angle))
-            angle_deg = (3.141592653589793 - 0.0)  # 占位
             # 用点积判断：cos < cos(90°)=0 表示夹角 > 90°
             if cos_angle < 0.0:
                 angle_reset = True

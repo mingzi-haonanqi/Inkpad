@@ -14,6 +14,8 @@ from .sampling import predict_next
 from .smoothing import smooth
 from .simplify import simplify
 from .width import width_at, widths_for_stroke
+from .merger import InputSampler
+from .device import DeviceParamsTable
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -60,6 +62,21 @@ def _run():
                 assert out[0].y == c["expected_first"]["y"]
                 assert out[-1].x == c["expected_last"]["x"]
                 assert out[-1].y == c["expected_last"]["y"]
+            elif alg == "merger.flush":
+                pts = _pts(c["input_points"])
+                sampler = InputSampler()
+                for p in pts:
+                    sampler.collect(p)
+                out = sampler.flush()
+                assert len(out) == c["expected_count"], f"count={len(out)}"
+                assert out[0].x == c["expected_first"]["x"]
+                assert out[-1].x == c["expected_last"]["x"]
+            elif alg == "device.match":
+                table = DeviceParamsTable()
+                for dc in c["cases"]:
+                    p = table.match(dc["device"])
+                    assert p.prediction_frames == dc["expected_prediction_frames"], \
+                        f"{dc['device']} frames={p.prediction_frames} 期望 {dc['expected_prediction_frames']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1
