@@ -44,13 +44,19 @@ public enum Sampling {
         let vy = (vy1 + vy2) / 2.0
 
         let step = p3.dtMs > 0 ? Double(p3.dtMs) : (1000.0 / 120.0)
-        let nx = clampCoord(Int32((Double(p3.x) + vx * step * Double(frames)).rounded()))
-        let ny = clampCoord(Int32((Double(p3.y) + vy * step * Double(frames)).rounded()))
+        let nx = clampCoord(roundCoord(Double(p3.x) + vx * step * Double(frames)))
+        let ny = clampCoord(roundCoord(Double(p3.y) + vy * step * Double(frames)))
         return CanvasPoint(x: nx, y: ny, pressure: p3.pressure, dtMs: p3.dtMs)
     }
 
     static func clampCoord(_ v: Int32) -> Int32 {
         max(0, min(32767, v))
+    }
+
+    /// 定点坐标统一舍入：远离零（与 Python round_coord、Kotlin roundToInt 一致）。
+    /// 消除三端浮点→定点转换漂移（M0-3 一致性基线）。
+    static func roundCoord(_ v: Double) -> Int32 {
+        Int32(v.rounded(.awayFromZero))
     }
 }
 
@@ -105,7 +111,7 @@ public enum Smoothing {
             let fy = a * Double(cur.y) + (1 - a) * prevFy
 
             result.append(CanvasPoint(
-                x: Int32(fx.rounded()), y: Int32(fy.rounded()),
+                x: Int32(fx.rounded(.awayFromZero)), y: Int32(fy.rounded(.awayFromZero)),
                 pressure: cur.pressure, dtMs: cur.dtMs
             ))
             prevFx = fx; prevFy = fy

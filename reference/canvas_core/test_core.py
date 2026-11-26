@@ -44,8 +44,9 @@ def _run():
                 pts = _pts(c["input_points"])
                 out = predict_next(pts, c.get("frames", 1))
                 assert out is not None
-                assert out.x == c["expected"]["x"], f"x={out.x} 期望 {c['expected']['x']}"
-                assert out.y == c["expected"]["y"], f"y={out.y} 期望 {c['expected']['y']}"
+                tol = c.get("tolerance", 0)
+                assert abs(out.x - c["expected"]["x"]) <= tol, f"x={out.x} 期望 {c['expected']['x']}"
+                assert abs(out.y - c["expected"]["y"]) <= tol, f"y={out.y} 期望 {c['expected']['y']}"
             elif alg == "simplify.simplify":
                 pts = _pts(c["input_points"])
                 out = simplify(pts, c["epsilon"])
@@ -77,6 +78,26 @@ def _run():
                     p = table.match(dc["device"])
                     assert p.prediction_frames == dc["expected_prediction_frames"], \
                         f"{dc['device']} frames={p.prediction_frames} 期望 {dc['expected_prediction_frames']}"
+            elif alg == "smoothing.smooth_full":
+                # 一致性基线：完整输出序列逐点比对，坐标偏差 ≤ tolerance
+                pts = _pts(c["input_points"])
+                out = smooth(pts)
+                exp = c["expected_points"]
+                tol = c.get("tolerance", 1)
+                assert len(out) == len(exp), f"点数 {len(out)} != {len(exp)}"
+                for i, (o, e) in enumerate(zip(out, exp)):
+                    assert abs(o.x - e["x"]) <= tol, f"点[{i}] x={o.x} 期望 {e['x']} 偏差超 {tol}"
+                    assert abs(o.y - e["y"]) <= tol, f"点[{i}] y={o.y} 期望 {e['y']} 偏差超 {tol}"
+            elif alg == "width.widths_for_stroke":
+                pts = _pts(c["input_points"])
+                out = widths_for_stroke(c["base"], pts)
+                exp = c["expected_widths"]
+                tol_pct = c.get("tolerance_pct", 2.0)
+                assert len(out) == len(exp), f"点数 {len(out)} != {len(exp)}"
+                for i, (o, e) in enumerate(zip(out, exp)):
+                    # 偏差按 base 归一化，百分比阈值
+                    dev = abs(o - e) / c["base"] * 100.0
+                    assert dev <= tol_pct, f"点[{i}] 宽={o:.6f} 期望 {e} 偏差 {dev:.2f}% 超 {tol_pct}%"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

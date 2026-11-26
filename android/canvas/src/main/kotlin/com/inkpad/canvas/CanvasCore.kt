@@ -11,6 +11,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 // MARK: - 采样点
@@ -25,6 +26,10 @@ data class CanvasPoint(
 private const val COORD_MAX = 32767
 
 private fun clampCoord(v: Int): Int = max(0, min(COORD_MAX, v))
+
+/** 定点坐标统一舍入：远离零（与 Python round_coord、Swift .rounded(.awayFromZero) 一致）。
+ *  消除三端浮点→定点转换漂移（M0-3 一致性基线）。 */
+private fun roundCoord(v: Double): Int = v.roundToInt()
 
 // MARK: - 采样预测
 
@@ -46,8 +51,8 @@ object Sampling {
         val vy = (vy1 + vy2) / 2.0
 
         val step = if (p3.dtMs > 0) p3.dtMs.toDouble() else (1000.0 / 120.0)
-        val nx = clampCoord((p3.x + vx * step * frames).toInt())
-        val ny = clampCoord((p3.y + vy * step * frames).toInt())
+        val nx = clampCoord(roundCoord(p3.x + vx * step * frames))
+        val ny = clampCoord(roundCoord(p3.y + vy * step * frames))
         return CanvasPoint(nx, ny, p3.pressure, p3.dtMs)
     }
 }
@@ -103,7 +108,7 @@ object Smoothing {
             val fx = a * cur.x + (1 - a) * prevFx
             val fy = a * cur.y + (1 - a) * prevFy
 
-            result.add(CanvasPoint(fx.toInt(), fy.toInt(), cur.pressure, cur.dtMs))
+            result.add(CanvasPoint(roundCoord(fx), roundCoord(fy), cur.pressure, cur.dtMs))
             prevFx = fx; prevFy = fy
             prevDx = fdx; prevDy = fdy
         }

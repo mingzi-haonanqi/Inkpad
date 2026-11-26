@@ -85,6 +85,71 @@
         {"device": "iPhone 60Hz", "expected_prediction_frames": 1},
         {"device": "unknown-device", "expected_prediction_frames": 1}
       ]
+    },
+    {
+      "id": "consistency-smooth-001",
+      "name": "一致性基线：平滑完整输出序列（坐标逐点一致，偏差≤1）",
+      "algorithm": "smoothing.smooth_full",
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
+        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
+        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
+        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
+        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
+        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
+        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+      ],
+      "expected_points": [
+        {"x": 100, "y": 100},
+        {"x": 101, "y": 100},
+        {"x": 102, "y": 101},
+        {"x": 104, "y": 102},
+        {"x": 107, "y": 106},
+        {"x": 111, "y": 111},
+        {"x": 115, "y": 118},
+        {"x": 136, "y": 172}
+      ],
+      "tolerance": 1
+    },
+    {
+      "id": "consistency-predict-001",
+      "name": "一致性基线：预测点完整坐标（偏差≤1）",
+      "algorithm": "sampling.predict_next",
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
+        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
+        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
+        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
+        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
+        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
+        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+      ],
+      "frames": 1,
+      "expected": {"x": 137, "y": 186},
+      "tolerance": 1
+    },
+    {
+      "id": "consistency-width-001",
+      "name": "一致性基线：整条笔画逐点笔宽（偏差≤2%）",
+      "algorithm": "width.widths_for_stroke",
+      "base": 2.0,
+      "input_points": [
+        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
+        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
+        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
+        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
+        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
+        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
+        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
+        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+      ],
+      "expected_widths": [
+        0.663513, 1.032889, 1.473595, 1.565637,
+        1.425994, 1.327026, 0.828968, 0.374654
+      ],
+      "tolerance_pct": 2.0
     }
   ]
 }

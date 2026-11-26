@@ -61,3 +61,15 @@ def unpack(data: bytes) -> List[Point]:
 def clamp_coord(v: int) -> int:
     """坐标钳制到 0–32767。"""
     return max(COORD_MIN, min(COORD_MAX, v))
+
+
+def round_coord(v: float) -> int:
+    """定点坐标统一舍入：远离零（round half away from zero）。
+
+    与 Swift `.rounded(.awayFromZero)`、Kotlin `roundToInt()` 保持一致，
+    消除三端浮点→定点转换的坐标漂移（M0-3 一致性基线的核心约定）。
+    注意：Python 内置 round() 是银行家舍入（half to even），不可直接用于
+    坐标输出，否则与两端原生实现产生 ±1 偏差。
+    """
+    import math
+    return int(math.floor(v + 0.5)) if v >= 0 else int(math.ceil(v - 0.5))

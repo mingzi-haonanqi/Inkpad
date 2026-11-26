@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import List
 
-from .point import Point
+from .point import Point, round_coord
 
 MIN_CUTOFF = 1.0
 BETA = 0.007
@@ -78,7 +78,7 @@ def smooth(points: List[Point]) -> List[Point]:
         fx = a * cur.x + (1 - a) * prev_fx
         fy = a * cur.y + (1 - a) * prev_fy
 
-        result.append(Point(round(fx), round(fy), cur.pressure, cur.dt_ms))
+        result.append(Point(round_coord(fx), round_coord(fy), cur.pressure, cur.dt_ms))
 
         prev_fx, prev_fy = fx, fy
         prev_dx, prev_dy = fdx, fdy
