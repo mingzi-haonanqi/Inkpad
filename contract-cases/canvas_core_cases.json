@@ -1381,6 +1381,153 @@
           "expected_spacing": 0.0
         }
       ]
+    },
+    {
+      "id": "pdfbg-resolution-001",
+      "name": "渲染分辨率：长边2048px，等比缩放短边",
+      "algorithm": "pdfbg.resolution",
+      "cases": [
+        {
+          "w_pt": 612.0,
+          "h_pt": 792.0,
+          "expected_w": 1583,
+          "expected_h": 2048
+        },
+        {
+          "w_pt": 792.0,
+          "h_pt": 612.0,
+          "expected_w": 2048,
+          "expected_h": 1583
+        },
+        {
+          "w_pt": 595.0,
+          "h_pt": 842.0,
+          "expected_w": 1447,
+          "expected_h": 2048
+        }
+      ]
+    },
+    {
+      "id": "pdfbg-hires-001",
+      "name": "高清切片：缩放超200%触发，否则返回None",
+      "algorithm": "pdfbg.needs_hi_res",
+      "cases": [
+        {
+          "scale": 1.5,
+          "expected": false
+        },
+        {
+          "scale": 2.0,
+          "expected": false
+        },
+        {
+          "scale": 2.5,
+          "expected": true
+        },
+        {
+          "scale": 4.0,
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "pdfbg-align-001",
+      "name": "原点对齐：PDF(0,0)→(0,0)，PDF(w,h)→(1,1)归一化",
+      "algorithm": "pdfbg.align",
+      "cases": [
+        {
+          "pdf_x": 0.0,
+          "pdf_y": 0.0,
+          "w": 612.0,
+          "h": 792.0,
+          "expected_x": 0.0,
+          "expected_y": 0.0
+        },
+        {
+          "pdf_x": 612.0,
+          "pdf_y": 792.0,
+          "w": 612.0,
+          "h": 792.0,
+          "expected_x": 1.0,
+          "expected_y": 1.0
+        },
+        {
+          "pdf_x": 306.0,
+          "pdf_y": 396.0,
+          "w": 612.0,
+          "h": 792.0,
+          "expected_x": 0.5,
+          "expected_y": 0.5
+        }
+      ]
+    },
+    {
+      "id": "pdfbg-hires-region-001",
+      "name": "高清切片区域：视口换算页面坐标，边界钳制",
+      "algorithm": "pdfbg.hi_res_region",
+      "cases": [
+        {
+          "scale": 4.0,
+          "page_w": 2480,
+          "page_h": 3508,
+          "vp_x": 0,
+          "vp_y": 0,
+          "screen_w": 1000,
+          "screen_h": 1000,
+          "expected_w": 250,
+          "expected_h": 250,
+          "expected": "region"
+        },
+        {
+          "scale": 1.0,
+          "page_w": 2480,
+          "page_h": 3508,
+          "vp_x": 0,
+          "vp_y": 0,
+          "screen_w": 1000,
+          "screen_h": 1000,
+          "expected": null
+        }
+      ]
+    },
+    {
+      "id": "pdfbg-cache-window-001",
+      "name": "缓存窗口：当前页前后各1页",
+      "algorithm": "pdfbg.cache_window",
+      "cases": [
+        {
+          "current": 5,
+          "total": 10,
+          "expected": [
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "current": 0,
+          "total": 10,
+          "expected": [
+            0,
+            1
+          ]
+        },
+        {
+          "current": 9,
+          "total": 10,
+          "expected": [
+            8,
+            9
+          ]
+        },
+        {
+          "current": 0,
+          "total": 1,
+          "expected": [
+            0
+          ]
+        }
+      ]
     }
   ]
 }

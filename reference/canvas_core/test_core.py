@@ -38,6 +38,10 @@ from .palm import (
 from .paper import (
     PaperTemplate, paper_spec, has_lines, is_dotted, is_grid,
 )
+from .pdfbg import (
+    render_resolution, needs_hi_res, hi_res_region,
+    align_page_origin, BackgroundCache,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -349,6 +353,34 @@ def _run():
                 for pc in c["cases"]:
                     t = PaperTemplate.parse(pc["template"])
                     assert abs(paper_spec(t).spacing_mm - pc["expected_spacing"]) < 1e-9, f"{pc['template']} 间距"
+            elif alg == "pdfbg.resolution":
+                for pc in c["cases"]:
+                    w, h = render_resolution(pc["w_pt"], pc["h_pt"])
+                    assert w == pc["expected_w"] and h == pc["expected_h"], \
+                        f"{pc['w_pt']}x{pc['h_pt']} 期望 {pc['expected_w']}x{pc['expected_h']} 实际 {w}x{h}"
+            elif alg == "pdfbg.needs_hi_res":
+                for pc in c["cases"]:
+                    assert needs_hi_res(pc["scale"]) == pc["expected"], f"scale={pc['scale']}"
+            elif alg == "pdfbg.align":
+                for pc in c["cases"]:
+                    nx, ny = align_page_origin(pc["pdf_x"], pc["pdf_y"], pc["w"], pc["h"])
+                    assert abs(nx - pc["expected_x"]) < 1e-9, f"x {nx} 期望 {pc['expected_x']}"
+                    assert abs(ny - pc["expected_y"]) < 1e-9, f"y {ny} 期望 {pc['expected_y']}"
+            elif alg == "pdfbg.hi_res_region":
+                for pc in c["cases"]:
+                    r = hi_res_region(pc["scale"], pc["page_w"], pc["page_h"],
+                                      pc["vp_x"], pc["vp_y"], pc["screen_w"], pc["screen_h"])
+                    if pc.get("expected") == "region":
+                        assert r is not None, f"scale={pc['scale']} 应返回区域"
+                        assert r.w == pc["expected_w"] and r.h == pc["expected_h"], \
+                            f"区域 {r.w}x{r.h} 期望 {pc['expected_w']}x{pc['expected_h']}"
+                    else:
+                        assert r is None, f"scale={pc['scale']} 应返回 None，实际 {r}"
+            elif alg == "pdfbg.cache_window":
+                for pc in c["cases"]:
+                    cache = BackgroundCache(current_page=pc["current"])
+                    got = cache.window_pages(pc["total"])
+                    assert got == pc["expected"], f"current={pc['current']} total={pc['total']} 期望 {pc['expected']} 实际 {got}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

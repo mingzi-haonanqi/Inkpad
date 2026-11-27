@@ -14,6 +14,7 @@ package com.inkpad.canvas
 import com.inkpad.contract.PaperTemplate
 import com.inkpad.render.ContentBounds
 import com.inkpad.render.PageMetrics
+import com.inkpad.render.PdfBackground
 import com.inkpad.render.Viewport
 import org.json.JSONArray
 import org.json.JSONObject
@@ -733,6 +734,92 @@ class CanvasCoreConsistencyTest {
                 val sc = sub.getJSONObject(j)
                 val t = PaperTemplate.parse(sc.getString("template"))
                 assertEquals("${sc.getString("template")} 间距", sc.getDouble("expected_spacing"), Paper.spec(t).spacingMm, 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun pdfbgResolutionConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "pdfbg.resolution") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val (w, h) = PdfBackground.renderResolution(sc.getDouble("w_pt"), sc.getDouble("h_pt"))
+                assertEquals("${sc.getDouble("w_pt")}x${sc.getDouble("h_pt")} 宽", sc.getInt("expected_w"), w)
+                assertEquals("${sc.getDouble("w_pt")}x${sc.getDouble("h_pt")} 高", sc.getInt("expected_h"), h)
+            }
+        }
+    }
+
+    @Test
+    fun pdfbgNeedsHiResConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "pdfbg.needs_hi_res") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("scale ${sc.getDouble("scale")}", sc.getBoolean("expected"), PdfBackground.needsHiRes(sc.getDouble("scale")))
+            }
+        }
+    }
+
+    @Test
+    fun pdfbgAlignConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "pdfbg.align") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val (nx, ny) = PdfBackground.alignPageOrigin(sc.getDouble("pdf_x"), sc.getDouble("pdf_y"), sc.getDouble("w"), sc.getDouble("h"))
+                assertEquals("x", sc.getDouble("expected_x"), nx, 1e-9)
+                assertEquals("y", sc.getDouble("expected_y"), ny, 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun pdfbgHiResRegionConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "pdfbg.hi_res_region") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = PdfBackground.hiResRegion(
+                    sc.getDouble("scale"), sc.getInt("page_w"), sc.getInt("page_h"),
+                    sc.getInt("vp_x"), sc.getInt("vp_y"), sc.getInt("screen_w"), sc.getInt("screen_h"))
+                if (sc.optString("expected") == "region") {
+                    assertNotNull("scale ${sc.getDouble("scale")} 应返回区域", r)
+                    assertEquals("宽", sc.getInt("expected_w"), r!!.w)
+                    assertEquals("高", sc.getInt("expected_h"), r.h)
+                } else {
+                    assertNull("scale ${sc.getDouble("scale")} 应返回 null", r)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pdfbgCacheWindowConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "pdfbg.cache_window") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val cache = PdfBackground.BackgroundCache(sc.getInt("current"))
+                val got = cache.windowPages(sc.getInt("total"))
+                val exp = (0 until sc.getJSONArray("expected").length()).map { sc.getJSONArray("expected").getInt(it) }
+                assertEquals("current ${sc.getInt("current")}", exp, got)
             }
         }
     }
