@@ -55,6 +55,15 @@ object Sampling {
         val ny = clampCoord(roundCoord(p3.y + vy * step * frames))
         return CanvasPoint(nx, ny, p3.pressure, p3.dtMs)
     }
+
+    /** 无压感设备：以速度模拟压力（前端 6.4）。
+     *  速度越快（dt 越小）笔越细，返回 0.45–1.0；以 20ms 为「慢」参考。 */
+    fun simulatedPressure(dtMs: Int): Double {
+        if (dtMs <= 0) return 0.45
+        val slow = 20.0
+        val ratio = min(dtMs.toDouble(), slow) / slow
+        return 0.45 + (1.0 - 0.45) * ratio
+    }
 }
 
 // MARK: - 平滑（One Euro Filter）
@@ -175,6 +184,24 @@ object Simplify {
 
 object StrokeWidth {
     const val GAMMA = 0.7
+
+    /** 笔宽档位（前端 7.3）：基准宽度 mm，随 widthScale 设备系数缩放。 */
+    val STROKE_WIDTHS_MM = doubleArrayOf(0.5, 1.0, 1.8, 3.0, 5.0)
+
+    /** 默认笔宽档位索引（1.0mm）。 */
+    const val DEFAULT_WIDTH_INDEX = 1
+
+    /** 按档位索引取基准笔宽（mm）并乘设备系数（前端 7.3）。 */
+    fun strokeWidthMm(level: Int, scale: Double = 1.0): Double {
+        val idx = level.coerceIn(0, STROKE_WIDTHS_MM.size - 1)
+        return STROKE_WIDTHS_MM[idx] * scale
+    }
+
+    /** 变换后笔宽按缩放比平方根调整（前端 6.4），避免缩放后粗细失真。 */
+    fun transformWidth(width: Double, scaleRatio: Double): Double {
+        if (scaleRatio <= 0.0) return width
+        return width * kotlin.math.sqrt(scaleRatio)
+    }
 
     fun widthAt(base: Double, pressure01: Double, gamma: Double = GAMMA): Double {
         val p = pressure01.coerceIn(0.0, 1.0)

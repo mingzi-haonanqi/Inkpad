@@ -13,7 +13,7 @@ from .point import Point, pack, unpack
 from .sampling import predict_next
 from .smoothing import smooth
 from .simplify import simplify
-from .width import width_at, widths_for_stroke
+from .width import width_at, widths_for_stroke, stroke_width_mm, transform_width, simulated_pressure_from_velocity
 from .merger import InputSampler
 from .device import DeviceParamsTable
 from .viewport import PageMetrics, Viewport
@@ -235,6 +235,18 @@ def _run():
                 out = idx.candidates(c["x"], c["y"], c["radius_pt"])
                 got = sorted(s.id for s in out)
                 assert got == sorted(c["expected_contains"]), f"候选 {got} 期望 {c['expected_contains']}"
+            elif alg == "width.stroke_width_mm":
+                for wc in c["cases"]:
+                    w = stroke_width_mm(wc["level"], wc.get("scale", 1.0))
+                    assert abs(w - wc["expected"]) < 1e-9, f"level={wc['level']} w={w} 期望 {wc['expected']}"
+            elif alg == "width.transform_width":
+                for wc in c["cases"]:
+                    w = transform_width(wc["width"], wc["scale_ratio"])
+                    assert abs(w - wc["expected"]) < 1e-9, f"width={wc['width']} ratio={wc['scale_ratio']} w={w} 期望 {wc['expected']}"
+            elif alg == "width.simulated_pressure":
+                for wc in c["cases"]:
+                    p = simulated_pressure_from_velocity(wc["dt_ms"])
+                    assert abs(p - wc["expected"]) < 1e-9, f"dt={wc['dt_ms']} p={p} 期望 {wc['expected']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

@@ -445,4 +445,54 @@ class CanvasCoreConsistencyTest {
             assertEquals("索引候选", exp, got)
         }
     }
+
+    // MARK: - M1-4 笔粗细调节
+
+    /** 笔宽档位与设备系数，与参考实现一致。 */
+    @Test
+    fun strokeWidthLevelConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "width.stroke_width_mm") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val w = StrokeWidth.strokeWidthMm(sc.getInt("level"), sc.optDouble("scale", 1.0))
+                assertEquals("level ${sc.getInt("level")}", sc.getDouble("expected"), w, 1e-9)
+            }
+        }
+    }
+
+    /** 变换后笔宽按缩放比平方根调整。 */
+    @Test
+    fun strokeWidthTransformConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "width.transform_width") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val w = StrokeWidth.transformWidth(sc.getDouble("width"), sc.getDouble("scale_ratio"))
+                assertEquals("ratio ${sc.getDouble("scale_ratio")}", sc.getDouble("expected"), w, 1e-9)
+            }
+        }
+    }
+
+    /** 无压感速度模拟压力，与参考实现一致。 */
+    @Test
+    fun simulatedPressureConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "width.simulated_pressure") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val p = Sampling.simulatedPressure(sc.getInt("dt_ms"))
+                assertEquals("dt ${sc.getInt("dt_ms")}", sc.getDouble("expected"), p, 1e-9)
+            }
+        }
+    }
 }

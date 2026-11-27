@@ -16,6 +16,34 @@ GAMMA = 0.7
 PRESSURE_MIN = 0.45  # 无压感速度模拟的下限
 PRESSURE_MAX = 1.0
 
+# 笔宽档位（前端 7.3）：基准宽度 mm，随 widthScale 设备系数缩放。
+# 档位索引 0–4 对应 0.5 / 1.0 / 1.8 / 3.0 / 5.0 mm。
+STROKE_WIDTHS_MM = (0.5, 1.0, 1.8, 3.0, 5.0)
+
+# 默认笔宽档位索引（1.0mm）。
+DEFAULT_WIDTH_INDEX = 1
+
+
+def stroke_width_mm(level: int, scale: float = 1.0) -> float:
+    """按档位索引取基准笔宽（mm）并乘设备系数（前端 7.3）。
+
+    level 为档位索引 0–4，超出钳制；scale 为 widthScale 设备系数。
+    返回实际基准笔宽（mm），供 width_at / widths_for_stroke 的 base 使用。
+    """
+    idx = max(0, min(len(STROKE_WIDTHS_MM) - 1, level))
+    return STROKE_WIDTHS_MM[idx] * scale
+
+
+def transform_width(width: float, scale_ratio: float) -> float:
+    """变换后笔宽按缩放比平方根调整（前端 6.4）。
+
+    缩放笔画时，笔宽按 scale_ratio 的平方根缩放，避免缩放后粗细失真。
+    scale_ratio 为变换矩阵的缩放倍率（>0）。
+    """
+    if scale_ratio <= 0:
+        return width
+    return width * (scale_ratio ** 0.5)
+
 
 def width_at(base: float, pressure_01: float, gamma: float = GAMMA) -> float:
     """单点笔宽：pressure_01 为归一化压力 0–1。"""

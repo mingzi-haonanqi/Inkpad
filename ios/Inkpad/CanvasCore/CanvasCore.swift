@@ -58,6 +58,15 @@ public enum Sampling {
     static func roundCoord(_ v: Double) -> Int32 {
         Int32(v.rounded(.awayFromZero))
     }
+
+    /// 无压感设备：以速度模拟压力（前端 6.4）。
+    /// 速度越快（dt 越小）笔越细，返回 0.45–1.0；以 20ms 为「慢」参考。
+    public static func simulatedPressure(dtMs: Int) -> Double {
+        if dtMs <= 0 { return 0.45 }
+        let slow = 20.0
+        let ratio = min(Double(dtMs), slow) / slow
+        return 0.45 + (1.0 - 0.45) * ratio
+    }
 }
 
 // MARK: - 平滑（One Euro Filter）
@@ -179,6 +188,24 @@ public enum Simplify {
 
 public enum StrokeWidth {
     public static let gamma = 0.7
+
+    /// 笔宽档位（前端 7.3）：基准宽度 mm，随 widthScale 设备系数缩放。
+    public static let strokeWidthsMm: [Double] = [0.5, 1.0, 1.8, 3.0, 5.0]
+
+    /// 默认笔宽档位索引（1.0mm）。
+    public static let defaultWidthIndex = 1
+
+    /// 按档位索引取基准笔宽（mm）并乘设备系数（前端 7.3）。
+    public static func strokeWidthMm(level: Int, scale: Double = 1.0) -> Double {
+        let idx = max(0, min(strokeWidthsMm.count - 1, level))
+        return strokeWidthsMm[idx] * scale
+    }
+
+    /// 变换后笔宽按缩放比平方根调整（前端 6.4），避免缩放后粗细失真。
+    public static func transformWidth(_ width: Double, scaleRatio: Double) -> Double {
+        if scaleRatio <= 0 { return width }
+        return width * sqrt(scaleRatio)
+    }
 
     public static func widthAt(base: Double, pressure01: Double, gamma: Double = StrokeWidth.gamma) -> Double {
         let p = max(0.0, min(1.0, pressure01))

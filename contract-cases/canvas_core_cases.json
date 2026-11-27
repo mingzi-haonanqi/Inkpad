@@ -971,6 +971,93 @@
       "expected_contains": [
         "near"
       ]
+    },
+    {
+      "id": "width-level-001",
+      "name": "笔宽档位：索引0=0.5,1=1.0,3=3.0,4=5.0，乘设备系数",
+      "algorithm": "width.stroke_width_mm",
+      "cases": [
+        {
+          "level": 0,
+          "scale": 1.0,
+          "expected": 0.5
+        },
+        {
+          "level": 1,
+          "scale": 1.0,
+          "expected": 1.0
+        },
+        {
+          "level": 3,
+          "scale": 1.0,
+          "expected": 3.0
+        },
+        {
+          "level": 4,
+          "scale": 1.0,
+          "expected": 5.0
+        },
+        {
+          "level": 1,
+          "scale": 1.25,
+          "expected": 1.25
+        },
+        {
+          "level": 99,
+          "scale": 1.0,
+          "expected": 5.0
+        }
+      ]
+    },
+    {
+      "id": "width-transform-001",
+      "name": "变换后笔宽按缩放比平方根调整",
+      "algorithm": "width.transform_width",
+      "cases": [
+        {
+          "width": 2.0,
+          "scale_ratio": 1.0,
+          "expected": 2.0
+        },
+        {
+          "width": 2.0,
+          "scale_ratio": 4.0,
+          "expected": 4.0
+        },
+        {
+          "width": 2.0,
+          "scale_ratio": 0.25,
+          "expected": 1.0
+        },
+        {
+          "width": 3.0,
+          "scale_ratio": 9.0,
+          "expected": 9.0
+        }
+      ]
+    },
+    {
+      "id": "width-velocity-pressure-001",
+      "name": "无压感速度模拟压力：快(0ms)=0.45，慢(20ms+)=1.0",
+      "algorithm": "width.simulated_pressure",
+      "cases": [
+        {
+          "dt_ms": 0,
+          "expected": 0.45
+        },
+        {
+          "dt_ms": 10,
+          "expected": 0.725
+        },
+        {
+          "dt_ms": 20,
+          "expected": 1.0
+        },
+        {
+          "dt_ms": 100,
+          "expected": 1.0
+        }
+      ]
     }
   ]
 }
