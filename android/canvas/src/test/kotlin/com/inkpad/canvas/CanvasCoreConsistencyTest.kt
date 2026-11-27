@@ -24,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.roundToInt
 
 class CanvasCoreConsistencyTest {
 
@@ -1223,4 +1224,220 @@ class CanvasCoreConsistencyTest {
 
     private fun strArray(arr: JSONArray): List<String> =
         (0 until arr.length()).map { arr.getString(it) }
+
+    // MARK: - M3 智能能力
+
+    private fun toInkStroke(s: JSONObject): InkStroke {
+        val pts = toPoints(s.getJSONArray("points"))
+        return InkStroke(
+            id = s.getString("id"),
+            tool = s.optString("tool", "pen"),
+            color = s.optString("color", "#000000FF"),
+            baseWidthMm = s.optDouble("base_width_mm", 1.0),
+            points = pts,
+            createdAt = s.optLong("created_at", 0L),
+        )
+    }
+
+    private fun toScope(s: String): Convert.Scope = when (s) {
+        "text" -> Convert.Scope.TEXT
+        "formula" -> Convert.Scope.FORMULA
+        "shape" -> Convert.Scope.SHAPE
+        "scribble" -> Convert.Scope.SCRIBBLE
+        else -> Convert.Scope.TEXT
+    }
+
+    @Test
+    fun layoutClusterConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "layout.cluster") continue
+            val strokes = (0 until c.getJSONArray("strokes").length())
+                .map { toInkStroke(c.getJSONArray("strokes").getJSONObject(it)) }
+            val r = Layout.layoutSelection(strokes, band = c.getDouble("band"))
+            assertEquals("行数", c.getInt("expected_line_count"), r.lines.size)
+        }
+    }
+
+    @Test
+    fun layoutReorderConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "layout.reorder") continue
+            val strokes = (0 until c.getJSONArray("strokes").length())
+                .map { toInkStroke(c.getJSONArray("strokes").getJSONObject(it)) }
+            val r = Layout.layoutSelection(strokes, band = c.getDouble("band"), indentFirst = c.getBoolean("indent_first"))
+            val exp = c.getJSONObject("expected")
+            assertEquals("笔迹 id 集合", exp.keySet().toSet(), r.mapping.keys)
+            for (sid in exp.keys()) {
+                val epts = exp.getJSONArray(sid)
+                val got = r.mapping[sid]!!
+                assertEquals("$sid 点数", epts.length(), got.size)
+                for (k in 0 until epts.length()) {
+                    val e = epts.getJSONArray(k)
+                    assertEquals("$sid[$k].x", e.getInt(0), got[k].x)
+                    assertEquals("$sid[$k].y", e.getInt(1), got[k].y)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun convertLowConfidenceConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "convert.low_confidence") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("conf=${sc.getDouble("confidence")}", sc.getBoolean("expected"),
+                    Convert.isLowConfidence(sc.getDouble("confidence")))
+            }
+        }
+    }
+
+    @Test
+    fun convertScopeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "convert.scope") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val rec = Convert.StrokeRecognition("x", "", sc.getDouble("confidence"), toScope(sc.getString("scope")))
+                assertEquals("scope=${sc.getString("scope")}", sc.getBoolean("expected_participate"),
+                    Convert.shouldParticipate(rec))
+            }
+        }
+    }
+
+    @Test
+    fun convertDecideConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "convert.decide") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val recs = (0 until sc.getJSONArray("recognitions").length()).map {
+                    val r = sc.getJSONArray("recognitions").getJSONObject(it)
+                    Convert.StrokeRecognition(r.getString("id"), "", r.getDouble("confidence"), toScope(r.getString("scope")))
+                }
+                val d = Convert.decideConvert(recs)
+                assertEquals("convertible", sc.getBoolean("expected_convertible"), d.convertible)
+                assertEquals("hint", sc.getString("expected_hint"), d.hint)
+            }
+        }
+    }
+
+    @Test
+    fun graphEvaluateConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "graph.evaluate") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = Graph.parseExpression(sc.getString("expression"))
+                assertTrue("解析失败: ${r.error}", r.ok)
+                assertEquals("${sc.getString("expression")} @ ${sc.getDouble("x")}",
+                    sc.getDouble("expected"), Graph.evaluate(r.root!!, sc.getDouble("x")), 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun graphSampleConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "graph.sample") continue
+            val r = Graph.parseExpression(c.getString("expression"))
+            assertTrue("解析失败", r.ok)
+            val g = Graph.sampleFunction(r.root!!, c.getDouble("x_min"), c.getDouble("x_max"), c.getInt("samples"))
+            val exp = c.getJSONArray("expected_ys")
+            assertEquals("采样点数", exp.length(), g.ys.size)
+            for (k in 0 until exp.length()) {
+                assertEquals("ys[$k]", exp.getDouble(k), g.ys[k], 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun graphDetectGenerateConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val alg = c.getString("algorithm")
+            if (alg == "graph.detect") {
+                val sub = c.getJSONArray("cases")
+                for (j in 0 until sub.length()) {
+                    val sc = sub.getJSONObject(j)
+                    assertEquals("detect conf=${sc.getDouble("confidence")}",
+                        sc.getBoolean("expected_is_function"), Graph.detectOnly(sc.getDouble("confidence")).isFunction)
+                }
+            } else if (alg == "graph.generate") {
+                val sub = c.getJSONArray("cases")
+                for (j in 0 until sub.length()) {
+                    val sc = sub.getJSONObject(j)
+                    val g = Graph.detectAndGenerate(sc.getString("expression"), sc.getDouble("confidence"))
+                    assertEquals("generate ok", sc.getBoolean("expected_ok"), g.ok)
+                    if (sc.getBoolean("expected_ok")) {
+                        assertEquals("采样数", sc.getInt("expected_samples"), g.xs.size)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shapeClassifyConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "shape.classify") continue
+            val points: List<CanvasPoint> = when {
+                c.has("points") && !c.isNull("points") -> toPoints(c.getJSONArray("points"))
+                c.has("circle_spec") -> {
+                    val sp = c.getJSONObject("circle_spec")
+                    val n = sp.getInt("n")
+                    val cx = sp.getDouble("cx"); val cy = sp.getDouble("cy"); val rr = sp.getDouble("r")
+                    (0..n).map { t ->
+                        val ang = t * 2.0 * Math.PI / n
+                        CanvasPoint(
+                            (cx + rr * Math.cos(ang)).roundToInt(),
+                            (cy + rr * Math.sin(ang)).roundToInt(), 255, 8)
+                    }
+                }
+                c.has("parabola_spec") -> {
+                    val sp = c.getJSONObject("parabola_spec")
+                    val a = sp.getDouble("a")
+                    val x0 = sp.getInt("x_min"); val x1 = sp.getInt("x_max")
+                    (x0..x1).map { x -> CanvasPoint(x, (a * x * x).roundToInt(), 255, 8) }
+                }
+                else -> emptyList()
+            }
+            val r = Shape.classifyShape(points)
+            assertTrue("应识别成功", r.ok)
+            assertEquals("kind", c.getString("expected_kind"), r.params!!.kind.name.lowercase())
+        }
+    }
+
+    @Test
+    fun shapeGenerateConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "shape.generate") continue
+            val pts = listOf(CanvasPoint(0, 0, 255, 8), CanvasPoint(10, 10, 255, 8), CanvasPoint(20, 0, 255, 8))
+            val r = Shape.generateShape(pts, c.getDouble("confidence"))
+            assertEquals("ok", c.getBoolean("expected_ok"), r.ok)
+        }
+    }
 }

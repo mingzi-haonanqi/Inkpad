@@ -399,4 +399,157 @@ final class CanvasCoreConsistencyTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - M3 智能能力
+
+    private func toInkStroke(_ s: [String: Any]) -> InkStroke {
+        let pts = toPoints(s["points"] as! [[String: Any]])
+        return InkStroke(
+            id: s["id"] as! String,
+            tool: .pen,
+            color: (s["color"] as? String) ?? "#000000FF",
+            baseWidthMm: (s["base_width_mm"] as? Double) ?? 1.0,
+            points: pts,
+            createdAt: (s["created_at"] as? Int64) ?? 0
+        )
+    }
+
+    private func toScope(_ s: String) -> ConvertCore.Scope {
+        switch s {
+        case "text": return .text
+        case "formula": return .formula
+        case "shape": return .shape
+        case "scribble": return .scribble
+        default: return .text
+        }
+    }
+
+    func testLayoutConsistency() {
+        let cases = loadCases()
+        for c in cases {
+            let alg = c["algorithm"] as? String ?? ""
+            if alg == "layout.cluster" || alg == "layout.reorder" {
+                let strokes = (c["strokes"] as! [[String: Any]]).map { toInkStroke($0) }
+                let band = c["band"] as! Double
+                let indent = (c["indent_first"] as? Bool) ?? true
+                let r = LayoutCore.layoutSelection(strokes: strokes, band: band, indentFirst: indent)
+                if alg == "layout.cluster" {
+                    XCTAssertEqual(r.lines.count, c["expected_line_count"] as! Int)
+                } else {
+                    let exp = c["expected"] as! [String: [[Int]]]
+                    XCTAssertEqual(Set(r.mapping.keys), Set(exp.keys))
+                    for (sid, epts) in exp {
+                        let got = r.mapping[sid]!
+                        XCTAssertEqual(got.count, epts.count)
+                        for (k, e) in epts.enumerated() {
+                            XCTAssertEqual(got[k].x, Int32(e[0]))
+                            XCTAssertEqual(got[k].y, Int32(e[1]))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testConvertConsistency() {
+        let cases = loadCases()
+        for c in cases {
+            let alg = c["algorithm"] as? String ?? ""
+            if alg == "convert.low_confidence" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(ConvertCore.isLowConfidence(sc["confidence"] as! Double), sc["expected"] as! Bool)
+                }
+            } else if alg == "convert.scope" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let rec = ConvertCore.StrokeRecognition(strokeId: "x", confidence: sc["confidence"] as! Double, scope: toScope(sc["scope"] as! String))
+                    XCTAssertEqual(ConvertCore.shouldParticipate(rec), sc["expected_participate"] as! Bool)
+                }
+            } else if alg == "convert.decide" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let recs = (sc["recognitions"] as! [[String: Any]]).map {
+                        ConvertCore.StrokeRecognition(strokeId: $0["id"] as! String, confidence: $0["confidence"] as! Double, scope: toScope($0["scope"] as! String))
+                    }
+                    let d = ConvertCore.decideConvert(recs)
+                    XCTAssertEqual(d.convertible, sc["expected_convertible"] as! Bool)
+                    XCTAssertEqual(d.hint, sc["expected_hint"] as! String)
+                }
+            }
+        }
+    }
+
+    func testGraphConsistency() {
+        let cases = loadCases()
+        for c in cases {
+            let alg = c["algorithm"] as? String ?? ""
+            if alg == "graph.evaluate" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let r = GraphCore.parseExpression(sc["expression"] as! String)
+                    XCTAssertTrue(r.ok)
+                    let v = GraphCore.evaluate(r.root!, x: sc["x"] as! Double)
+                    XCTAssertEqual(v, sc["expected"] as! Double, accuracy: 1e-9)
+                }
+            } else if alg == "graph.sample" {
+                let r = GraphCore.parseExpression(c["expression"] as! String)
+                XCTAssertTrue(r.ok)
+                let g = GraphCore.sampleFunction(r.root!, xMin: c["x_min"] as! Double, xMax: c["x_max"] as! Double, samples: c["samples"] as! Int)
+                let exp = c["expected_ys"] as! [Double]
+                XCTAssertEqual(g.ys.count, exp.count)
+                for (k, e) in exp.enumerated() {
+                    XCTAssertEqual(g.ys[k], e, accuracy: 1e-9)
+                }
+            } else if alg == "graph.detect" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(GraphCore.detectOnly(sc["confidence"] as! Double).isFunction, sc["expected_is_function"] as! Bool)
+                }
+            } else if alg == "graph.generate" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let g = GraphCore.detectAndGenerate(sc["expression"] as! String, confidence: sc["confidence"] as! Double)
+                    XCTAssertEqual(g.ok, sc["expected_ok"] as! Bool)
+                    if sc["expected_ok"] as! Bool {
+                        XCTAssertEqual(g.xs.count, sc["expected_samples"] as! Int)
+                    }
+                }
+            }
+        }
+    }
+
+    func testShapeConsistency() {
+        let cases = loadCases()
+        for c in cases {
+            let alg = c["algorithm"] as? String ?? ""
+            if alg == "shape.classify" {
+                var points: [CanvasPoint] = []
+                if let pts = c["points"] as? [[String: Any]] {
+                    points = toPoints(pts)
+                } else if let sp = c["circle_spec"] as? [String: Any] {
+                    let n = sp["n"] as! Int
+                    let cx = sp["cx"] as! Double
+                    let cy = sp["cy"] as! Double
+                    let rr = sp["r"] as! Double
+                    points = (0...n).map { t in
+                        let ang = Double(t) * 2.0 * Double.pi / Double(n)
+                        return CanvasPoint(x: Int32((cx + rr * cos(ang)).rounded(.awayFromZero)),
+                                           y: Int32((cy + rr * sin(ang)).rounded(.awayFromZero)),
+                                           pressure: 255, dtMs: 8)
+                    }
+                } else if let sp = c["parabola_spec"] as? [String: Any] {
+                    let a = sp["a"] as! Double
+                    let x0 = sp["x_min"] as! Int
+                    let x1 = sp["x_max"] as! Int
+                    points = (x0...x1).map { x in
+                        CanvasPoint(x: Int32(x), y: Int32((a * Double(x * x)).rounded(.awayFromZero)), pressure: 255, dtMs: 8)
+                    }
+                }
+                let r = ShapeCore.classifyShape(points)
+                XCTAssertTrue(r.ok)
+                XCTAssertEqual(r.params!.kind.rawValue, c["expected_kind"] as! String)
+            } else if alg == "shape.generate" {
+                let pts = [CanvasPoint(x: 0, y: 0, pressure: 255, dtMs: 8),
+                           CanvasPoint(x: 10, y: 10, pressure: 255, dtMs: 8),
+                           CanvasPoint(x: 20, y: 0, pressure: 255, dtMs: 8)]
+                let r = ShapeCore.generateShape(pts, confidence: c["confidence"] as! Double)
+                XCTAssertEqual(r.ok, c["expected_ok"] as! Bool)
+            }
+        }
+    }
 }

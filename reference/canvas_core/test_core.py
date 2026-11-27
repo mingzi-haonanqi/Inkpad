@@ -65,6 +65,21 @@ from .search import (
 from .export import (
     mm_to_points, export_pixel_size, share_pixel_size,
 )
+from .layout import (
+    layout_selection, layout_undo_target, _cluster_lines,
+)
+from .convert import (
+    ConvertScope, StrokeRecognition, decide_convert,
+    is_low_confidence as convert_is_low_confidence,
+    should_participate, classify_scope,
+)
+from .graph import (
+    parse_expression, evaluate, sample_function,
+    detect_only, detect_and_generate,
+)
+from .shape import (
+    ShapeKind, classify_shape, generate_shape,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -104,9 +119,9 @@ def _strokes_from_storage(specs):
         pts = _pts(s["points"])
         st = _Stroke(
             id=s["id"],
-            tool=s["tool"],
-            color=s["color"],
-            base_width_mm=s["base_width_mm"],
+            tool=s.get("tool", "pen"),
+            color=s.get("color", "#000000FF"),
+            base_width_mm=s.get("base_width_mm", 1.0),
             points=pts,
             created_at=s.get("created_at", 0),
         )
@@ -524,6 +539,103 @@ def _run():
                     w, h = share_pixel_size(pc["screen_w"], pc["screen_h"], pc["scale"])
                     assert w == pc["expected_w"], f"宽 {w} 期望 {pc['expected_w']}"
                     assert h == pc["expected_h"], f"高 {h} 期望 {pc['expected_h']}"
+            elif alg == "layout.cluster":
+                strokes = _strokes_from_storage(c["strokes"])
+                pts = [p for s in strokes for p in s.points]
+                lines = _cluster_lines(pts, c["band"])
+                assert len(lines) == c["expected_line_count"], \
+                    f"行数 {len(lines)} 期望 {c['expected_line_count']}"
+            elif alg == "layout.reorder":
+                strokes = _strokes_from_storage(c["strokes"])
+                r = layout_selection(strokes, band=c["band"], indent_first=c["indent_first"])
+                exp = c["expected"]
+                assert set(r.mapping.keys()) == set(exp.keys()), "笔迹 id 集合不符"
+                for sid, epts in exp.items():
+                    got = [(p.x, p.y) for p in r.mapping[sid]]
+                    assert got == [tuple(e) for e in epts], f"{sid} 重排 {got} 期望 {epts}"
+            elif alg == "layout.undo":
+                strokes = _strokes_from_storage(c["strokes"])
+                undo = layout_undo_target(strokes)
+                assert sorted(undo.keys()) == sorted(c["expected_ids"]), "还原映射 id 不符"
+                # 还原映射应为原始坐标
+                for s in strokes:
+                    assert undo[s.id] == s.points, f"{s.id} 还原映射非原坐标"
+            elif alg == "convert.low_confidence":
+                for pc in c["cases"]:
+                    assert convert_is_low_confidence(pc["confidence"]) == pc["expected"], \
+                        f"conf={pc['confidence']}"
+            elif alg == "convert.scope":
+                for pc in c["cases"]:
+                    rec = StrokeRecognition(
+                        stroke_id="x",
+                        scope=classify_scope(pc["scope"]),
+                        confidence=pc["confidence"],
+                    )
+                    assert should_participate(rec) == pc["expected_participate"], \
+                        f"scope={pc['scope']} conf={pc['confidence']}"
+            elif alg == "convert.decide":
+                for pc in c["cases"]:
+                    recs = [StrokeRecognition(
+                        stroke_id=r["id"],
+                        scope=classify_scope(r["scope"]),
+                        confidence=r["confidence"],
+                    ) for r in pc["recognitions"]]
+                    d = decide_convert(recs)
+                    assert d.convertible == pc["expected_convertible"], \
+                        f"convertible={d.convertible} 期望 {pc['expected_convertible']}"
+                    assert d.hint == pc["expected_hint"], f"hint={d.hint} 期望 {pc['expected_hint']}"
+            elif alg == "graph.evaluate":
+                for pc in c["cases"]:
+                    r = parse_expression(pc["expression"])
+                    assert r.ok, f"解析失败: {r.error}"
+                    got = evaluate(r.root, pc["x"])
+                    assert abs(got - pc["expected"]) < 1e-9, \
+                        f"{pc['expression']} @ {pc['x']} = {got} 期望 {pc['expected']}"
+            elif alg == "graph.sample":
+                r = parse_expression(c["expression"])
+                assert r.ok, f"解析失败: {r.error}"
+                g = sample_function(r.root, c["x_min"], c["x_max"], c["samples"])
+                exp = c["expected_ys"]
+                assert len(g.ys) == len(exp), f"采样点 {len(g.ys)} != {len(exp)}"
+                for i, (o, e) in enumerate(zip(g.ys, exp)):
+                    assert abs(o - e) < 1e-9, f"ys[{i}]={o} 期望 {e}"
+            elif alg == "graph.detect":
+                for pc in c["cases"]:
+                    cand = detect_only(pc["confidence"])
+                    assert cand.is_function == pc["expected_is_function"], \
+                        f"conf={pc['confidence']} is_function={cand.is_function}"
+            elif alg == "graph.generate":
+                for pc in c["cases"]:
+                    g = detect_and_generate(pc["expression"], pc["confidence"])
+                    assert g.ok == pc["expected_ok"], \
+                        f"expr={pc['expression']} conf={pc['confidence']} ok={g.ok}"
+                    if pc["expected_ok"]:
+                        assert len(g.xs) == pc["expected_samples"], \
+                            f"采样数 {len(g.xs)} 期望 {pc['expected_samples']}"
+            elif alg == "shape.classify":
+                if c["points"] is not None:
+                    pts = [Point(p["x"], p["y"], 255, 8) for p in c["points"]]
+                elif "circle_spec" in c:
+                    import math as _m
+                    sp = c["circle_spec"]
+                    pts = [Point(
+                        int(sp["cx"] + sp["r"] * _m.cos(t * 2 * _m.pi / sp["n"])),
+                        int(sp["cy"] + sp["r"] * _m.sin(t * 2 * _m.pi / sp["n"])),
+                        255, 8) for t in range(sp["n"] + 1)]
+                elif "parabola_spec" in c:
+                    sp = c["parabola_spec"]
+                    pts = [Point(int(x), int(sp["a"] * x * x), 255, 8)
+                           for x in range(sp["x_min"], sp["x_max"] + 1)]
+                else:
+                    pts = []
+                r = classify_shape(pts)
+                assert r.ok, f"应识别成功，实际失败"
+                assert r.params.kind.value == c["expected_kind"], \
+                    f"kind={r.params.kind.value} 期望 {c['expected_kind']}"
+            elif alg == "shape.generate":
+                pts = [Point(0, 0, 255, 8), Point(10, 10, 255, 8), Point(20, 0, 255, 8)]
+                r = generate_shape(pts, c["confidence"])
+                assert r.ok == c["expected_ok"], f"ok={r.ok} 期望 {c['expected_ok']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

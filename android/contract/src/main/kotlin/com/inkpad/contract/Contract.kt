@@ -398,3 +398,62 @@ interface StorageService {
     suspend fun purgeDeleted(): Int
     suspend fun clearCache(scope: String): Int
 }
+
+// MARK: - 智能能力（M3）
+
+/** 手写转字体作用域（契约：可转换性分类）。 */
+enum class ConvertScope { TEXT, FORMULA, SHAPE, SCRIBBLE }
+
+/** 单条笔迹识别结果（契约 RecognizeService 输出）。 */
+data class StrokeRecognitionDTO(
+    val strokeId: String,
+    val text: String,
+    val confidence: Double,
+    val scope: ConvertScope,
+)
+
+/** 转换决策（契约：整体是否可转 + 逐笔迹）。 */
+data class ConvertDecisionDTO(
+    val convertible: Boolean,
+    val hint: String,
+    val textBlocks: List<StrokeRecognitionDTO>,
+    val skipped: List<StrokeRecognitionDTO>,
+)
+
+/** 手写识别服务契约（契约 7.x RecognizeService，M3-2）。 */
+interface RecognizeService {
+    /** 对选区笔迹做识别，返回逐笔迹结果（含置信度与作用域）。 */
+    suspend fun recognize(pageId: String, strokeIds: List<String>): List<StrokeRecognitionDTO>
+
+    /** 转换决策：过滤低置信/非文本笔迹，返回可转与跳过。 */
+    suspend fun decideConvert(recognitions: List<StrokeRecognitionDTO>): ConvertDecisionDTO
+}
+
+/** 生成物种类（契约 derived_graphic.kind）。 */
+enum class GraphicKind { FUNCTION_GRAPH, SHAPE }
+
+/** 图形服务契约（契约 7.5 GraphicService，M3-3/M3-4）。 */
+interface GraphicService {
+    /** 第一段候选判定：双击对象是否数学表达式/几何图形（轻量，静默）。 */
+    suspend fun detectOnly(pageId: String, sourceId: String): Boolean
+
+    /** 第二段精确解析 + 生成（函数图或规整图形）。 */
+    suspend fun detectAndGenerate(pageId: String, sourceId: String, kind: GraphicKind)
+
+    /** 读取生成物（缓存命中直接返回，不重复识别）。 */
+    suspend fun getGraphic(pageId: String, sourceId: String): DerivedGraphicDTO?
+
+    /** 移除生成物（收起/撤销）。 */
+    suspend fun removeGraphic(pageId: String, sourceId: String)
+}
+
+/** 生成物（契约 derived_graphic 表行）。 */
+data class DerivedGraphicDTO(
+    val id: String,
+    val pageId: String,
+    val sourceId: String,
+    val kind: GraphicKind,
+    val spec: String,      // 表达式 / 图形参数（结构化 JSON 或文本）
+    val rect: RectI,
+    val createdAt: Long,
+)

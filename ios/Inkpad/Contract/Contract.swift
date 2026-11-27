@@ -591,3 +591,83 @@ public protocol StorageService: Sendable {
     func purgeDeleted() async throws -> Int
     func clearCache(scope: String) async throws -> Int
 }
+
+// MARK: - 智能能力（M3）
+
+/// 手写转字体作用域（契约：可转换性分类）。
+public enum ConvertScope: String, Sendable {
+    case text, formula, shape, scribble
+}
+
+/// 单条笔迹识别结果（契约 RecognizeService 输出）。
+public struct StrokeRecognitionDTO: Sendable {
+    public var strokeId: String
+    public var text: String
+    public var confidence: Double
+    public var scope: ConvertScope
+
+    public init(strokeId: String, text: String, confidence: Double, scope: ConvertScope) {
+        self.strokeId = strokeId
+        self.text = text
+        self.confidence = confidence
+        self.scope = scope
+    }
+}
+
+/// 转换决策（契约：整体是否可转 + 逐笔迹）。
+public struct ConvertDecisionDTO: Sendable {
+    public var convertible: Bool
+    public var hint: String
+    public var textBlocks: [StrokeRecognitionDTO]
+    public var skipped: [StrokeRecognitionDTO]
+
+    public init(convertible: Bool, hint: String,
+                textBlocks: [StrokeRecognitionDTO], skipped: [StrokeRecognitionDTO]) {
+        self.convertible = convertible
+        self.hint = hint
+        self.textBlocks = textBlocks
+        self.skipped = skipped
+    }
+}
+
+/// 手写识别服务契约（契约 7.x RecognizeService，M3-2）。
+public protocol RecognizeService: Sendable {
+    func recognize(pageId: String, strokeIds: [String]) async throws -> [StrokeRecognitionDTO]
+    func decideConvert(recognitions: [StrokeRecognitionDTO]) async throws -> ConvertDecisionDTO
+}
+
+/// 生成物种类（契约 derived_graphic.kind）。
+public enum GraphicKind: String, Sendable {
+    case functionGraph
+    case shape
+}
+
+/// 生成物（契约 derived_graphic 表行）。
+public struct DerivedGraphicDTO: Sendable {
+    public var id: String
+    public var pageId: String
+    public var sourceId: String
+    public var kind: GraphicKind
+    public var spec: String
+    public var rect: RectI
+    public var createdAt: Int64
+
+    public init(id: String, pageId: String, sourceId: String, kind: GraphicKind,
+                spec: String, rect: RectI, createdAt: Int64) {
+        self.id = id
+        self.pageId = pageId
+        self.sourceId = sourceId
+        self.kind = kind
+        self.spec = spec
+        self.rect = rect
+        self.createdAt = createdAt
+    }
+}
+
+/// 图形服务契约（契约 7.5 GraphicService，M3-3/M3-4）。
+public protocol GraphicService: Sendable {
+    func detectOnly(pageId: String, sourceId: String) async throws -> Bool
+    func detectAndGenerate(pageId: String, sourceId: String, kind: GraphicKind) async throws
+    func getGraphic(pageId: String, sourceId: String) async throws -> DerivedGraphicDTO?
+    func removeGraphic(pageId: String, sourceId: String) async throws
+}

@@ -2166,6 +2166,429 @@
           "expected_h": 100
         }
       ]
+    },
+    {
+      "id": "layout.line-count-001",
+      "name": "排版行聚类：两行零散笔迹 → 2 行",
+      "algorithm": "layout.cluster",
+      "strokes": [
+        {
+          "id": "s1",
+          "points": [
+            {
+              "x": 50,
+              "y": 100
+            },
+            {
+              "x": 80,
+              "y": 102
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "points": [
+            {
+              "x": 120,
+              "y": 101
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "points": [
+            {
+              "x": 60,
+              "y": 300
+            },
+            {
+              "x": 90,
+              "y": 299
+            }
+          ]
+        }
+      ],
+      "band": 30.0,
+      "expected_line_count": 2
+    },
+    {
+      "id": "layout.reorder-001",
+      "name": "排版重排：左对齐 + 行距规整 + 段首缩进",
+      "algorithm": "layout.reorder",
+      "strokes": [
+        {
+          "id": "s1",
+          "points": [
+            {
+              "x": 50,
+              "y": 100
+            },
+            {
+              "x": 80,
+              "y": 102
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "points": [
+            {
+              "x": 120,
+              "y": 101
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "points": [
+            {
+              "x": 60,
+              "y": 300
+            },
+            {
+              "x": 90,
+              "y": 299
+            }
+          ]
+        }
+      ],
+      "band": 30.0,
+      "indent_first": true,
+      "expected": {
+        "s1": [
+          [
+            98,
+            100
+          ],
+          [
+            128,
+            102
+          ]
+        ],
+        "s2": [
+          [
+            168,
+            101
+          ]
+        ],
+        "s3": [
+          [
+            50,
+            140
+          ],
+          [
+            80,
+            139
+          ]
+        ]
+      }
+    },
+    {
+      "id": "layout.undo-001",
+      "name": "排版还原映射：{id: 原始坐标}",
+      "algorithm": "layout.undo",
+      "strokes": [
+        {
+          "id": "s1",
+          "points": [
+            {
+              "x": 50,
+              "y": 100
+            },
+            {
+              "x": 80,
+              "y": 102
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "points": [
+            {
+              "x": 120,
+              "y": 101
+            }
+          ]
+        }
+      ],
+      "expected_ids": [
+        "s1",
+        "s2"
+      ]
+    },
+    {
+      "id": "convert.low-confidence-001",
+      "name": "潦草字判定：置信度 < 0.55",
+      "algorithm": "convert.low_confidence",
+      "cases": [
+        {
+          "confidence": 0.5,
+          "expected": true
+        },
+        {
+          "confidence": 0.55,
+          "expected": false
+        },
+        {
+          "confidence": 0.6,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "convert.scope-001",
+      "name": "作用域判定：公式/图形/涂改不参与转换",
+      "algorithm": "convert.scope",
+      "cases": [
+        {
+          "scope": "text",
+          "confidence": 0.9,
+          "expected_participate": true
+        },
+        {
+          "scope": "text",
+          "confidence": 0.4,
+          "expected_participate": false
+        },
+        {
+          "scope": "formula",
+          "confidence": 0.9,
+          "expected_participate": false
+        },
+        {
+          "scope": "shape",
+          "confidence": 0.9,
+          "expected_participate": false
+        },
+        {
+          "scope": "scribble",
+          "confidence": 0.9,
+          "expected_participate": false
+        }
+      ]
+    },
+    {
+      "id": "convert.decide-001",
+      "name": "转换决策：全潦草提示「识别不清」，部分可转",
+      "algorithm": "convert.decide",
+      "cases": [
+        {
+          "recognitions": [
+            {
+              "id": "a",
+              "scope": "text",
+              "confidence": 0.9
+            }
+          ],
+          "expected_convertible": true,
+          "expected_hint": ""
+        },
+        {
+          "recognitions": [
+            {
+              "id": "a",
+              "scope": "text",
+              "confidence": 0.4
+            }
+          ],
+          "expected_convertible": false,
+          "expected_hint": "识别不清，无法转换"
+        },
+        {
+          "recognitions": [
+            {
+              "id": "a",
+              "scope": "formula",
+              "confidence": 0.9
+            }
+          ],
+          "expected_convertible": false,
+          "expected_hint": ""
+        }
+      ]
+    },
+    {
+      "id": "graph.eval-poly-001",
+      "name": "多项式求值：x^2+2x+1 @ 3 = 16",
+      "algorithm": "graph.evaluate",
+      "cases": [
+        {
+          "expression": "x^2+2*x+1",
+          "x": 3.0,
+          "expected": 16.0
+        },
+        {
+          "expression": "x^2",
+          "x": -3.0,
+          "expected": 9.0
+        }
+      ]
+    },
+    {
+      "id": "graph.eval-func-001",
+      "name": "函数求值：sin/2^x/abs/sqrt",
+      "algorithm": "graph.evaluate",
+      "cases": [
+        {
+          "expression": "sin(x)",
+          "x": 1.5707963267948966,
+          "expected": 1.0
+        },
+        {
+          "expression": "2^x",
+          "x": 3.0,
+          "expected": 8.0
+        },
+        {
+          "expression": "abs(x)",
+          "x": -3.0,
+          "expected": 3.0
+        },
+        {
+          "expression": "sqrt(x)",
+          "x": 4.0,
+          "expected": 2.0
+        },
+        {
+          "expression": "|x|",
+          "x": -5.0,
+          "expected": 5.0
+        }
+      ]
+    },
+    {
+      "id": "graph.sample-001",
+      "name": "采样绘图：x^2 在 [-2,2] 采样 5 点",
+      "algorithm": "graph.sample",
+      "expression": "x^2",
+      "x_min": -2.0,
+      "x_max": 2.0,
+      "samples": 5,
+      "expected_ys": [
+        4.0,
+        1.0,
+        0.0,
+        1.0,
+        4.0
+      ]
+    },
+    {
+      "id": "graph.detect-001",
+      "name": "两段式候选判定：置信度门槛 0.55",
+      "algorithm": "graph.detect",
+      "cases": [
+        {
+          "confidence": 0.8,
+          "expected_is_function": true
+        },
+        {
+          "confidence": 0.4,
+          "expected_is_function": false
+        }
+      ]
+    },
+    {
+      "id": "graph.generate-001",
+      "name": "两段式生成：低置信/语法错误静默不生成",
+      "algorithm": "graph.generate",
+      "cases": [
+        {
+          "expression": "x^2",
+          "confidence": 0.9,
+          "expected_ok": true,
+          "expected_samples": 256
+        },
+        {
+          "expression": "x^2",
+          "confidence": 0.4,
+          "expected_ok": false
+        },
+        {
+          "expression": "x^2 +",
+          "confidence": 0.9,
+          "expected_ok": false
+        }
+      ]
+    },
+    {
+      "id": "shape.classify-line-001",
+      "name": "直线识别：2 点共线",
+      "algorithm": "shape.classify",
+      "points": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 110,
+          "y": 10
+        }
+      ],
+      "expected_kind": "line"
+    },
+    {
+      "id": "shape.classify-circle-001",
+      "name": "圆识别：闭合且长宽比接近 1",
+      "algorithm": "shape.classify",
+      "points": null,
+      "expected_kind": "circle",
+      "circle_spec": {
+        "cx": 100,
+        "cy": 100,
+        "r": 50,
+        "n": 65
+      }
+    },
+    {
+      "id": "shape.classify-rect-001",
+      "name": "矩形识别：闭合且长宽比非 1",
+      "algorithm": "shape.classify",
+      "points": [
+        {
+          "x": 10,
+          "y": 10
+        },
+        {
+          "x": 110,
+          "y": 10
+        },
+        {
+          "x": 110,
+          "y": 60
+        },
+        {
+          "x": 10,
+          "y": 60
+        },
+        {
+          "x": 10,
+          "y": 10
+        }
+      ],
+      "expected_kind": "rectangle"
+    },
+    {
+      "id": "shape.classify-parabola-001",
+      "name": "抛物线识别：开放且弓高显著",
+      "algorithm": "shape.classify",
+      "points": null,
+      "expected_kind": "parabola",
+      "parabola_spec": {
+        "a": 0.05,
+        "x_min": -10,
+        "x_max": 10,
+        "vertex": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "shape.low-confidence-001",
+      "name": "低置信度静默不生成",
+      "algorithm": "shape.generate",
+      "confidence": 0.4,
+      "expected_ok": false
     }
   ]
 }
