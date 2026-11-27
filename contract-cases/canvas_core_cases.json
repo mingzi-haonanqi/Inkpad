@@ -1528,6 +1528,103 @@
           ]
         }
       ]
+    },
+    {
+      "id": "insert-fontsize-001",
+      "name": "字号换算：mm → 定点坐标高度",
+      "algorithm": "insert.font_size",
+      "cases": [
+        {
+          "font_size_mm": 3.0,
+          "expected": 35
+        },
+        {
+          "font_size_mm": 5.0,
+          "expected": 59
+        },
+        {
+          "font_size_mm": 1.0,
+          "expected": 12
+        }
+      ]
+    },
+    {
+      "id": "insert-rect-001",
+      "name": "文本块包围盒：宽度=字数×0.6字号，高度=1.2字号",
+      "algorithm": "insert.text_block_rect",
+      "cases": [
+        {
+          "x": 100,
+          "y": 100,
+          "text": "hello",
+          "font_size_mm": 5.0,
+          "expected_w": 175,
+          "expected_h": 71
+        }
+      ]
+    },
+    {
+      "id": "insert-anchor-001",
+      "name": "插入锚点：屏幕坐标→页面定点，随缩放换算",
+      "algorithm": "insert.screen_to_page_anchor",
+      "cases": [
+        {
+          "sx": 0.0,
+          "sy": 0.0,
+          "scale": 1.0,
+          "offset_x": 0,
+          "offset_y": 0,
+          "expected": [
+            0,
+            0
+          ]
+        },
+        {
+          "sx": 100.0,
+          "sy": 200.0,
+          "scale": 1.0,
+          "offset_x": 50,
+          "offset_y": 50,
+          "expected": [
+            150,
+            250
+          ]
+        },
+        {
+          "sx": 200.0,
+          "sy": 200.0,
+          "scale": 2.0,
+          "offset_x": 0,
+          "offset_y": 0,
+          "expected": [
+            100,
+            100
+          ]
+        }
+      ]
+    },
+    {
+      "id": "insert-background-kind-001",
+      "name": "背景类判定：image/pdf 为背景，text 非背景",
+      "algorithm": "insert.is_background_kind",
+      "cases": [
+        {
+          "kind": "image",
+          "expected": true
+        },
+        {
+          "kind": "pdf",
+          "expected": true
+        },
+        {
+          "kind": "none",
+          "expected": false
+        },
+        {
+          "kind": "text",
+          "expected": false
+        }
+      ]
     }
   ]
 }

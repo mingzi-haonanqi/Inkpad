@@ -78,6 +78,24 @@ enum class PaperTemplate { BLANK, LINED, GRID, DRAFT, DOTS;
     }
 }
 
+// MARK: - 文本块（契约 3.1 TextBlockDTO）
+
+/** 文本块（契约 3.1 TextBlockDTO）。 */
+data class TextBlockDTO(
+    val id: String,
+    val rect: RectI,
+    val text: String,
+    val fontSizeMm: Double,
+    val color: String,
+)
+
+/** 页面内容（契约 3.1 PageContentDTO）。 */
+data class PageContentDTO(
+    val meta: PageMetaDTO,
+    val chunkCount: Int,
+    val textBlocks: List<TextBlockDTO>,
+)
+
 /** 背景资源（契约 3.1 BackgroundDTO）。kind: none/pdf/image。 */
 data class BackgroundDTO(
     val kind: String,
@@ -160,6 +178,18 @@ interface PageRepository {
 
     /** 返回本地文件 URL（契约 4.2），前端直接给渲染层。 */
     suspend fun backgroundUrl(pageId: String): String?
+
+    /** 页面内容（契约 3.1 PageContentDTO，含文本块，不含笔迹）。 */
+    suspend fun loadPage(pageId: String): PageContentDTO
+
+    /** 列出页面文本块（契约 TextBlockDTO）。 */
+    suspend fun listTextBlocks(pageId: String): List<TextBlockDTO>
+
+    /** 插入或更新文本块（契约 text_block）。 */
+    suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO): TextBlockDTO
+
+    /** 删除文本块。 */
+    suspend fun deleteTextBlock(pageId: String, blockId: String)
 }
 
 // MARK: - 历史（撤销/重做）契约（契约 4.4）

@@ -11,6 +11,7 @@ class InMemoryPageRepository : PageRepository {
     private val pages = LinkedHashMap<String, PageMetaDTO>()
     private val strokes = LinkedHashMap<String, MutableList<StrokeDTO>>()
     private val revisions = HashMap<String, Int>()
+    private val textBlocks = LinkedHashMap<String, MutableList<TextBlockDTO>>()
 
     override suspend fun listPages(
         notebookId: String,
@@ -86,6 +87,29 @@ class InMemoryPageRepository : PageRepository {
     override suspend fun backgroundUrl(pageId: String): String? {
         val meta = pages[pageId] ?: return null
         return meta.layout.background.assetUrl
+    }
+
+    override suspend fun loadPage(pageId: String): PageContentDTO {
+        val meta = pages[pageId] ?: throw DomainError.NotFound("page", pageId)
+        val blocks = textBlocks[pageId] ?: emptyList()
+        val strokeCount = strokes[pageId]?.size ?: 0
+        val chunkCount = (strokeCount + 511) / 512
+        return PageContentDTO(meta, chunkCount, blocks.toList())
+    }
+
+    override suspend fun listTextBlocks(pageId: String): List<TextBlockDTO> {
+        return (textBlocks[pageId] ?: emptyList()).toList()
+    }
+
+    override suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO): TextBlockDTO {
+        val list = textBlocks.getOrPut(pageId) { mutableListOf() }
+        val idx = list.indexOfFirst { it.id == block.id }
+        if (idx >= 0) list[idx] = block else list.add(block)
+        return block
+    }
+
+    override suspend fun deleteTextBlock(pageId: String, blockId: String) {
+        textBlocks[pageId]?.removeAll { it.id == blockId }
     }
 
     /** 测试辅助：预置页面。 */

@@ -824,6 +824,69 @@ class CanvasCoreConsistencyTest {
         }
     }
 
+    @Test
+    fun insertFontSizeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "insert.font_size") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("${sc.getDouble("font_size_mm")}mm", sc.getInt("expected"), Insert.fontSizeToPoints(sc.getDouble("font_size_mm")))
+            }
+        }
+    }
+
+    @Test
+    fun insertRectConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "insert.text_block_rect") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = Insert.textBlockRect(sc.getInt("x"), sc.getInt("y"), sc.getString("text"), sc.getDouble("font_size_mm"))
+                assertEquals("宽", sc.getInt("expected_w"), r.w)
+                assertEquals("高", sc.getInt("expected_h"), r.h)
+            }
+        }
+    }
+
+    @Test
+    fun insertAnchorConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "insert.screen_to_page_anchor") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val (px, py) = Insert.screenToPageAnchor(
+                    sc.getDouble("sx"), sc.getDouble("sy"), sc.getDouble("scale"),
+                    sc.getInt("offset_x"), sc.getInt("offset_y"))
+                val exp = sc.getJSONArray("expected")
+                assertEquals("x", exp.getInt(0), px)
+                assertEquals("y", exp.getInt(1), py)
+            }
+        }
+    }
+
+    @Test
+    fun insertBackgroundKindConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "insert.is_background_kind") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("kind ${sc.getString("kind")}", sc.getBoolean("expected"), Insert.isBackgroundKind(sc.getString("kind")))
+            }
+        }
+    }
+
     private fun strArray(arr: JSONArray): List<String> =
         (0 until arr.length()).map { arr.getString(it) }
 }

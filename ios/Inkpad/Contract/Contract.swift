@@ -121,6 +121,10 @@ public protocol PageRepository: Sendable {
     func deleteStrokes(pageId: String, strokeIds: [String], expectedRevision: Int) async throws -> SaveResult
     func updatePageMeta(pageId: String, patch: PageMetaPatch) async throws -> PageMetaDTO
     func backgroundUrl(pageId: String) async throws -> String?
+    func loadPage(pageId: String) async throws -> PageContentDTO
+    func listTextBlocks(pageId: String) async throws -> [TextBlockDTO]
+    func upsertTextBlock(pageId: String, block: TextBlockDTO) async throws -> TextBlockDTO
+    func deleteTextBlock(pageId: String, blockId: String) async throws
 }
 
 // MARK: - 历史（撤销/重做）契约（契约 4.4）
@@ -283,7 +287,40 @@ public struct PageMetaPatch: Sendable {
     }
 }
 
-// MARK: - 设置 DTO（契约 3.1 SettingsDTO）
+// MARK: - 文本块（契约 3.1 TextBlockDTO）
+
+public struct TextBlockDTO: Equatable, Sendable {
+    public var id: String
+    public var rect: RectI
+    public var text: String
+    public var fontSizeMm: Double
+    public var color: String
+
+    public init(id: String, rect: RectI, text: String, fontSizeMm: Double, color: String) {
+        self.id = id
+        self.rect = rect
+        self.text = text
+        self.fontSizeMm = fontSizeMm
+        self.color = color
+    }
+}
+
+/// 页面内容（契约 3.1 PageContentDTO）。
+public struct PageContentDTO: Equatable, Sendable {
+    public var meta: PageMetaDTO
+    public var chunkCount: Int
+    public var textBlocks: [TextBlockDTO]
+
+    public init(meta: PageMetaDTO, chunkCount: Int, textBlocks: [TextBlockDTO]) {
+        self.meta = meta
+        self.chunkCount = chunkCount
+        self.textBlocks = textBlocks
+    }
+}
+
+public func ==(lhs: PageMetaPatch, rhs: PageMetaPatch) -> Bool {
+    lhs.title == rhs.title && lhs.star == rhs.star && lhs.tags == rhs.tags && lhs.template == rhs.template
+}
 
 /// 用户设置（契约 3.1 SettingsDTO）。eraserRadiusLevel 为橡皮半径档位索引 0–5。
 public struct SettingsDTO: Equatable, Sendable {

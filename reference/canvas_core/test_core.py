@@ -42,6 +42,9 @@ from .pdfbg import (
     render_resolution, needs_hi_res, hi_res_region,
     align_page_origin, BackgroundCache,
 )
+from .insert import (
+    font_size_to_points, text_block_rect, screen_to_page_anchor, is_background_kind,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -381,6 +384,22 @@ def _run():
                     cache = BackgroundCache(current_page=pc["current"])
                     got = cache.window_pages(pc["total"])
                     assert got == pc["expected"], f"current={pc['current']} total={pc['total']} 期望 {pc['expected']} 实际 {got}"
+            elif alg == "insert.font_size":
+                for pc in c["cases"]:
+                    got = font_size_to_points(pc["font_size_mm"])
+                    assert got == pc["expected"], f"{pc['font_size_mm']}mm 期望 {pc['expected']} 实际 {got}"
+            elif alg == "insert.text_block_rect":
+                for pc in c["cases"]:
+                    r = text_block_rect(pc["x"], pc["y"], pc["text"], pc["font_size_mm"])
+                    assert r.w == pc["expected_w"], f"宽 {r.w} 期望 {pc['expected_w']}"
+                    assert r.h == pc["expected_h"], f"高 {r.h} 期望 {pc['expected_h']}"
+            elif alg == "insert.screen_to_page_anchor":
+                for pc in c["cases"]:
+                    px, py = screen_to_page_anchor(pc["sx"], pc["sy"], pc["scale"], pc["offset_x"], pc["offset_y"])
+                    assert [px, py] == pc["expected"], f"锚点 [{px},{py}] 期望 {pc['expected']}"
+            elif alg == "insert.is_background_kind":
+                for pc in c["cases"]:
+                    assert is_background_kind(pc["kind"]) == pc["expected"], f"kind={pc['kind']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1
