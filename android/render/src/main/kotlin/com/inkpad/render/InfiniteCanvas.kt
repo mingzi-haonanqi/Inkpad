@@ -9,13 +9,14 @@ package com.inkpad.render
 
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val COORD_MAX = 32767
 
 private fun Int.clampCoord(): Int = max(0, min(COORD_MAX, this))
 
 /** 定点坐标统一舍入：远离零（与 Python round_coord、Swift 一致）。 */
-private fun Double.roundCoord(): Int = kotlin.math.roundToInt()
+private fun Double.roundCoord(): Int = roundToInt()
 
 // MARK: - 页面物理尺寸
 
