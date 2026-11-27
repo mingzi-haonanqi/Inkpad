@@ -1142,6 +1142,154 @@
           "expected": "none"
         }
       ]
+    },
+    {
+      "id": "palm-area-001",
+      "name": "面积压力基础判据：面积>1.2cm2 且无压感=手掌",
+      "algorithm": "palm.is_palm_area",
+      "cases": [
+        {
+          "area_cm2": 1.5,
+          "has_pressure": false,
+          "expected": true
+        },
+        {
+          "area_cm2": 0.5,
+          "has_pressure": false,
+          "expected": false
+        },
+        {
+          "area_cm2": 1.5,
+          "has_pressure": true,
+          "expected": false
+        },
+        {
+          "area_cm2": 1.2,
+          "has_pressure": false,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "palm-timing-001",
+      "name": "时序判据：手指触点位于笔落下前150ms内=可疑",
+      "algorithm": "palm.suspicious_timing",
+      "cases": [
+        {
+          "finger_t_ms": 0.0,
+          "pen_down_t_ms": 100.0,
+          "expected": true
+        },
+        {
+          "finger_t_ms": 0.0,
+          "pen_down_t_ms": 150.0,
+          "expected": true
+        },
+        {
+          "finger_t_ms": 0.0,
+          "pen_down_t_ms": 151.0,
+          "expected": false
+        },
+        {
+          "finger_t_ms": 200.0,
+          "pen_down_t_ms": 100.0,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "palm-hardware-001",
+      "name": "硬件层：有笔输入时拒绝手指落笔",
+      "algorithm": "palm.hardware",
+      "cases": [
+        {
+          "pen_active": true,
+          "expected_accept_finger": false
+        },
+        {
+          "pen_active": false,
+          "expected_accept_finger": true
+        }
+      ]
+    },
+    {
+      "id": "palm-classify-001",
+      "name": "综合三层判定：笔=accept，手掌=reject，手指无笔=gesture，有笔手指=reject",
+      "algorithm": "palm.classify",
+      "cases": [
+        {
+          "touch_type": "pen",
+          "pen_active": false,
+          "expected": "accept"
+        },
+        {
+          "touch_type": "palm",
+          "pen_active": false,
+          "expected": "reject"
+        },
+        {
+          "touch_type": "finger",
+          "pen_active": false,
+          "area_cm2": 0.3,
+          "has_pressure": true,
+          "expected": "gesture"
+        },
+        {
+          "touch_type": "finger",
+          "pen_active": true,
+          "area_cm2": 0.3,
+          "has_pressure": true,
+          "expected": "reject"
+        },
+        {
+          "touch_type": "finger",
+          "pen_active": false,
+          "area_cm2": 1.5,
+          "has_pressure": false,
+          "expected": "gesture"
+        }
+      ]
+    },
+    {
+      "id": "palm-mode-off-001",
+      "name": "关闭档位：放宽时序层（手指时序可疑也不再reject），面积压力层仍生效",
+      "algorithm": "palm.mode_off",
+      "cases": [
+        {
+          "mode": "on",
+          "finger_t_ms": 0.0,
+          "pen_down_t_ms": 100.0,
+          "expected_suspicious": true
+        },
+        {
+          "mode": "off",
+          "finger_t_ms": 0.0,
+          "pen_down_t_ms": 100.0,
+          "expected_suspicious": false
+        }
+      ]
+    },
+    {
+      "id": "palm-longpress-001",
+      "name": "兜底长按：单指长按0.5s触发清理最近3s误触",
+      "algorithm": "palm.long_press",
+      "cases": [
+        {
+          "down_t_ms": 0.0,
+          "now_t_ms": 400.0,
+          "expected": false
+        },
+        {
+          "down_t_ms": 0.0,
+          "now_t_ms": 500.0,
+          "expected": true
+        },
+        {
+          "down_t_ms": 0.0,
+          "now_t_ms": 1000.0,
+          "expected": true
+        }
+      ]
     }
   ]
 }

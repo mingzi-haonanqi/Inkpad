@@ -30,6 +30,11 @@ from .undo import (
     OpKind, UndoRedoCluster, PageUndoManager,
     is_undo_tap, is_redo_tap, MAX_OPS_PER_PAGE,
 )
+from .palm import (
+    PalmMode, PalmRejector, RawTouch,
+    is_palm_area, suspicious_timing,
+    PALM_AREA_CM2, PEN_PRECEDE_MS, LONG_PRESS_MS, MIS_CLEAN_WINDOW_MS,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -288,6 +293,45 @@ def _run():
                         assert r and not u, f"应判 redo，实际 undo={u} redo={r}"
                     else:
                         assert not u and not r, f"应判 none，实际 undo={u} redo={r}"
+            elif alg == "palm.is_palm_area":
+                for pc in c["cases"]:
+                    r = is_palm_area(pc["area_cm2"], pc["has_pressure"])
+                    assert r == pc["expected"], f"area={pc['area_cm2']} has_pressure={pc['has_pressure']} 期望 {pc['expected']}"
+            elif alg == "palm.suspicious_timing":
+                for pc in c["cases"]:
+                    r = suspicious_timing(pc["finger_t_ms"], pc["pen_down_t_ms"])
+                    assert r == pc["expected"], f"finger={pc['finger_t_ms']} pen={pc['pen_down_t_ms']} 期望 {pc['expected']}"
+            elif alg == "palm.hardware":
+                for pc in c["cases"]:
+                    rej = PalmRejector(PalmMode.ON)
+                    if pc["pen_active"]:
+                        rej.pen_down(100.0)
+                    got = rej.accepts_finger_while_pen_active()
+                    assert got == pc["expected_accept_finger"], f"pen_active={pc['pen_active']} 期望 {pc['expected_accept_finger']}"
+            elif alg == "palm.classify":
+                for pc in c["cases"]:
+                    rej = PalmRejector(PalmMode.ON)
+                    if pc["pen_active"]:
+                        rej.pen_down(100.0)
+                    t = RawTouch(0.0, 0.0, 0.0, pc["touch_type"],
+                                 area_cm2=pc.get("area_cm2", 0.0),
+                                 has_pressure=pc.get("has_pressure", False))
+                    got = rej.classify(t)
+                    assert got == pc["expected"], f"type={pc['touch_type']} 期望 {pc['expected']} 实际 {got}"
+            elif alg == "palm.mode_off":
+                for pc in c["cases"]:
+                    mode = PalmMode.OFF if pc["mode"] == "off" else PalmMode.ON
+                    rej = PalmRejector(mode)
+                    rej.pen_down(pc["pen_down_t_ms"])
+                    t = RawTouch(0.0, 0.0, pc["finger_t_ms"], "finger")
+                    got = rej.is_suspicious_timing(t)
+                    assert got == pc["expected_suspicious"], f"mode={pc['mode']} 期望 {pc['expected_suspicious']} 实际 {got}"
+            elif alg == "palm.long_press":
+                for pc in c["cases"]:
+                    rej = PalmRejector(PalmMode.ON)
+                    rej.single_finger_down(pc["down_t_ms"])
+                    got = rej.should_clean_mistouches(pc["now_t_ms"])
+                    assert got == pc["expected"], f"down={pc['down_t_ms']} now={pc['now_t_ms']} 期望 {pc['expected']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

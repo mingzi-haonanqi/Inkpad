@@ -587,6 +587,108 @@ class CanvasCoreConsistencyTest {
         }
     }
 
+    @Test
+    fun palmIsAreaConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.is_palm_area") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = PalmRejection.isPalmArea(sc.getDouble("area_cm2"), sc.getBoolean("has_pressure"))
+                assertEquals("area ${sc.getDouble("area_cm2")}", sc.getBoolean("expected"), r)
+            }
+        }
+    }
+
+    @Test
+    fun palmTimingConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.suspicious_timing") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = PalmRejection.suspiciousTiming(sc.getDouble("finger_t_ms"), sc.getDouble("pen_down_t_ms"))
+                assertEquals("finger ${sc.getDouble("finger_t_ms")}", sc.getBoolean("expected"), r)
+            }
+        }
+    }
+
+    @Test
+    fun palmHardwareConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.hardware") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val rej = PalmRejection.PalmRejector(PalmRejection.PalmMode.ON)
+                if (sc.getBoolean("pen_active")) rej.penDown(100.0)
+                assertEquals("pen_active ${sc.getBoolean("pen_active")}",
+                    sc.getBoolean("expected_accept_finger"), rej.acceptsFingerWhilePenActive())
+            }
+        }
+    }
+
+    @Test
+    fun palmClassifyConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.classify") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val rej = PalmRejection.PalmRejector(PalmRejection.PalmMode.ON)
+                if (sc.getBoolean("pen_active")) rej.penDown(100.0)
+                val t = PalmRejection.RawTouch(0.0, 0.0, 0.0, sc.getString("touch_type"),
+                    areaCm2 = sc.optDouble("area_cm2", 0.0), hasPressure = sc.optBoolean("has_pressure", false))
+                assertEquals("type ${sc.getString("touch_type")}",
+                    sc.getString("expected"), rej.classify(t).name.lowercase())
+            }
+        }
+    }
+
+    @Test
+    fun palmModeOffConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.mode_off") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val mode = if (sc.getString("mode") == "off") PalmRejection.PalmMode.OFF else PalmRejection.PalmMode.ON
+                val rej = PalmRejection.PalmRejector(mode)
+                rej.penDown(sc.getDouble("pen_down_t_ms"))
+                val t = PalmRejection.RawTouch(0.0, 0.0, sc.getDouble("finger_t_ms"), "finger")
+                assertEquals("mode ${sc.getString("mode")}",
+                    sc.getBoolean("expected_suspicious"), rej.isSuspiciousTiming(t))
+            }
+        }
+    }
+
+    @Test
+    fun palmLongPressConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "palm.long_press") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val rej = PalmRejection.PalmRejector(PalmRejection.PalmMode.ON)
+                rej.singleFingerDown(sc.getDouble("down_t_ms"))
+                assertEquals("now ${sc.getDouble("now_t_ms")}",
+                    sc.getBoolean("expected"), rej.shouldCleanMistouches(sc.getDouble("now_t_ms")))
+            }
+        }
+    }
+
     private fun strArray(arr: JSONArray): List<String> =
         (0 until arr.length()).map { arr.getString(it) }
 }
