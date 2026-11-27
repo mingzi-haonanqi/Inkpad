@@ -150,6 +150,67 @@
         1.425994, 1.327026, 0.828968, 0.374654
       ],
       "tolerance_pct": 2.0
+    },
+    {
+      "id": "viewport-roundtrip-001",
+      "name": "一致性基线：屏幕坐标↔页面坐标往返一致（偏差≤1/scale）",
+      "algorithm": "viewport.roundtrip",
+      "scale": 2.0,
+      "offset_x": 1000,
+      "offset_y": 2000,
+      "screen_points": [
+        {"sx": 100.0, "sy": 150.0},
+        {"sx": 0.0, "sy": 0.0},
+        {"sx": 512.5, "sy": 900.25}
+      ]
+    },
+    {
+      "id": "viewport-zoom-anchor-001",
+      "name": "一致性基线：以锚点缩放后锚点页面坐标不变",
+      "algorithm": "viewport.zoom_anchor",
+      "scale": 1.0,
+      "offset_x": 0,
+      "offset_y": 0,
+      "factor": 2.0,
+      "anchor": {"sx": 300.0, "sy": 400.0}
+    },
+    {
+      "id": "viewport-translate-roundtrip-001",
+      "name": "一致性基线：100 次往返平移后 offset 归零（无漂移）",
+      "algorithm": "viewport.translate_roundtrip",
+      "scale": 1.0,
+      "dx": 10.0,
+      "dy": 0.0,
+      "times": 100
+    },
+    {
+      "id": "bounds-growth-001",
+      "name": "一致性基线：内容包围盒动态增长",
+      "algorithm": "bounds.growth",
+      "points": [
+        {"x": 1000, "y": 1000},
+        {"x": 500, "y": 2000},
+        {"x": 3000, "y": 800},
+        {"x": 2000, "y": 3000}
+      ],
+      "expected": {"min_x": 500, "min_y": 800, "max_x": 3000, "max_y": 3000,
+                   "width": 2501, "height": 2201}
+    },
+    {
+      "id": "bounds-export-crop-001",
+      "name": "一致性基线：导出裁切边界（内容包围盒+留白，不含空白）",
+      "algorithm": "bounds.export_crop",
+      "bounds": {"min_x": 500, "min_y": 800, "max_x": 3000, "max_y": 3000},
+      "margin": 16,
+      "expected": {"x": 484, "y": 784, "w": 2533, "h": 2233}
+    },
+    {
+      "id": "metrics-mm-to-points-001",
+      "name": "一致性基线：A4 物理尺寸(mm) → 定点坐标",
+      "algorithm": "metrics.mm_to_points",
+      "width_mm": 210.0,
+      "height_mm": 297.0,
+      "expected": {"width_points": 2480, "height_points": 3508}
     }
   ]
 }

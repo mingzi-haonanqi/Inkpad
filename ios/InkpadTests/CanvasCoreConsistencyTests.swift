@@ -102,4 +102,102 @@ final class CanvasCoreConsistencyTests: XCTestCase {
             XCTAssertEqual(kept, expKept, "简化保留点索引不一致")
         }
     }
+
+    // MARK: - M1-1 视口变换与无限画布
+
+    /// 屏幕坐标 ↔ 页面坐标往返一致（偏差 ≤1/scale）。
+    func testViewportRoundtrip() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "viewport.roundtrip" {
+            let vp = Viewport(scale: c["scale"] as! Double,
+                              offsetX: Int32(c["offset_x"] as! Int),
+                              offsetY: Int32(c["offset_y"] as! Int))
+            for sp in c["screen_points"] as! [[String: Any]] {
+                let (px, py) = vp.screenToPage(sp["sx"] as! Double, sp["sy"] as! Double)
+                let (sx2, sy2) = vp.pageToScreen(px, py)
+                let err = max(abs(sx2 - (sp["sx"] as! Double)), abs(sy2 - (sp["sy"] as! Double)))
+                XCTAssertLessThanOrEqual(err, 1.0 / vp.scale + 1e-9, "往返误差超阈值")
+            }
+        }
+    }
+
+    /// 以锚点缩放后锚点页面坐标不变。
+    func testViewportZoomAnchor() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "viewport.zoom_anchor" {
+            let vp = Viewport(scale: c["scale"] as! Double,
+                              offsetX: Int32(c["offset_x"] as! Int),
+                              offsetY: Int32(c["offset_y"] as! Int))
+            let ax = (c["anchor"] as! [String: Any])["sx"] as! Double
+            let ay = (c["anchor"] as! [String: Any])["sy"] as! Double
+            let (px0, py0) = vp.screenToPage(ax, ay)
+            let vp2 = vp.zoom(by: c["factor"] as! Double, anchorSx: ax, anchorSy: ay)
+            let (px1, py1) = vp2.screenToPage(ax, ay)
+            XCTAssertEqual(px0, px1, "锚点 x 漂移")
+            XCTAssertEqual(py0, py1, "锚点 y 漂移")
+        }
+    }
+
+    /// 100 次往返平移后 offset 归零（无漂移）。
+    func testViewportTranslateRoundtrip() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "viewport.translate_roundtrip" {
+            var vp = Viewport(scale: c["scale"] as! Double, offsetX: 0, offsetY: 0)
+            let dx = c["dx"] as! Double, dy = c["dy"] as! Double
+            let times = c["times"] as! Int
+            for _ in 0..<times { vp = vp.translate(dxScreen: dx, dyScreen: dy) }
+            for _ in 0..<times { vp = vp.translate(dxScreen: -dx, dyScreen: -dy) }
+            XCTAssertEqual(vp.offsetX, 0, "offsetX 漂移")
+            XCTAssertEqual(vp.offsetY, 0, "offsetY 漂移")
+        }
+    }
+
+    /// 内容包围盒动态增长。
+    func testBoundsGrowth() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "bounds.growth" {
+            var cb = ContentBounds()
+            for p in c["points"] as! [[String: Any]] {
+                cb.include(Int32(p["x"] as! Int), Int32(p["y"] as! Int))
+            }
+            let e = c["expected"] as! [String: Any]
+            XCTAssertEqual(cb.minX, Int32(e["min_x"] as! Int))
+            XCTAssertEqual(cb.minY, Int32(e["min_y"] as! Int))
+            XCTAssertEqual(cb.maxX, Int32(e["max_x"] as! Int))
+            XCTAssertEqual(cb.maxY, Int32(e["max_y"] as! Int))
+            XCTAssertEqual(cb.width, Int32(e["width"] as! Int))
+            XCTAssertEqual(cb.height, Int32(e["height"] as! Int))
+        }
+    }
+
+    /// 导出裁切边界（内容包围盒+留白，不含空白）。
+    func testBoundsExportCrop() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "bounds.export_crop" {
+            let b = c["bounds"] as! [String: Any]
+            var cb = ContentBounds()
+            cb.include(Int32(b["min_x"] as! Int), Int32(b["min_y"] as! Int))
+            cb.include(Int32(b["max_x"] as! Int), Int32(b["max_y"] as! Int))
+            guard let crop = cb.exportCrop(margin: Int32(c["margin"] as! Int)) else {
+                XCTFail("导出裁切不应为 nil"); continue
+            }
+            let e = c["expected"] as! [String: Any]
+            XCTAssertEqual(crop.x, Int32(e["x"] as! Int))
+            XCTAssertEqual(crop.y, Int32(e["y"] as! Int))
+            XCTAssertEqual(crop.w, Int32(e["w"] as! Int))
+            XCTAssertEqual(crop.h, Int32(e["h"] as! Int))
+        }
+    }
+
+    /// A4 物理尺寸(mm) → 定点坐标。
+    func testMetricsMmToPoints() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "metrics.mm_to_points" {
+            let m = PageMetrics(widthMm: c["width_mm"] as! Double,
+                                heightMm: c["height_mm"] as! Double)
+            let e = c["expected"] as! [String: Any]
+            XCTAssertEqual(m.widthPoints, Int32(e["width_points"] as! Int))
+            XCTAssertEqual(m.heightPoints, Int32(e["height_points"] as! Int))
+        }
+    }
 }

@@ -16,6 +16,8 @@ from .simplify import simplify
 from .width import width_at, widths_for_stroke
 from .merger import InputSampler
 from .device import DeviceParamsTable
+from .viewport import PageMetrics, Viewport
+from .bounds import ContentBounds, export_crop
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -98,6 +100,49 @@ def _run():
                     # 偏差按 base 归一化，百分比阈值
                     dev = abs(o - e) / c["base"] * 100.0
                     assert dev <= tol_pct, f"点[{i}] 宽={o:.6f} 期望 {e} 偏差 {dev:.2f}% 超 {tol_pct}%"
+            elif alg == "viewport.roundtrip":
+                vp = Viewport(scale=c["scale"], offset_x=c["offset_x"], offset_y=c["offset_y"])
+                for sp in c["screen_points"]:
+                    px, py = vp.screen_to_page(sp["sx"], sp["sy"])
+                    sx2, sy2 = vp.page_to_screen(px, py)
+                    err = max(abs(sx2 - sp["sx"]), abs(sy2 - sp["sy"]))
+                    assert err <= 1.0 / vp.scale + 1e-9, f"往返误差 {err} 超阈值"
+            elif alg == "viewport.zoom_anchor":
+                vp = Viewport(scale=c["scale"], offset_x=c["offset_x"], offset_y=c["offset_y"])
+                ax, ay = c["anchor"]["sx"], c["anchor"]["sy"]
+                px0, py0 = vp.screen_to_page(ax, ay)
+                vp2 = vp.zoom_at(c["factor"], ax, ay)
+                px1, py1 = vp2.screen_to_page(ax, ay)
+                assert px0 == px1 and py0 == py1, f"锚点漂移 ({px0},{py0})->({px1},{py1})"
+            elif alg == "viewport.translate_roundtrip":
+                vp = Viewport(scale=c["scale"], offset_x=0, offset_y=0)
+                for _ in range(c["times"]):
+                    vp = vp.translate(c["dx"], c["dy"])
+                for _ in range(c["times"]):
+                    vp = vp.translate(-c["dx"], -c["dy"])
+                assert vp.offset_x == 0 and vp.offset_y == 0, f"offset 漂移 ({vp.offset_x},{vp.offset_y})"
+            elif alg == "bounds.growth":
+                cb = ContentBounds()
+                for p in c["points"]:
+                    cb.include(p["x"], p["y"])
+                e = c["expected"]
+                assert cb.min_x == e["min_x"] and cb.min_y == e["min_y"], "包围盒 min 不符"
+                assert cb.max_x == e["max_x"] and cb.max_y == e["max_y"], "包围盒 max 不符"
+                assert cb.width() == e["width"] and cb.height() == e["height"], "包围盒尺寸不符"
+            elif alg == "bounds.export_crop":
+                b = c["bounds"]
+                cb = ContentBounds()
+                cb.include(b["min_x"], b["min_y"])
+                cb.include(b["max_x"], b["max_y"])
+                crop = export_crop(cb, margin_px=c["margin"])
+                assert crop is not None
+                e = c["expected"]
+                assert crop == (e["x"], e["y"], e["w"], e["h"]), f"crop={crop} 期望 {e}"
+            elif alg == "metrics.mm_to_points":
+                m = PageMetrics(width_mm=c["width_mm"], height_mm=c["height_mm"])
+                e = c["expected"]
+                assert m.width_points == e["width_points"], f"宽 {m.width_points} != {e['width_points']}"
+                assert m.height_points == e["height_points"], f"高 {m.height_points} != {e['height_points']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

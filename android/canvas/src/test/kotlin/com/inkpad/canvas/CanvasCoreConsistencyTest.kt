@@ -11,6 +11,9 @@
 
 package com.inkpad.canvas
 
+import com.inkpad.render.ContentBounds
+import com.inkpad.render.PageMetrics
+import com.inkpad.render.Viewport
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -114,6 +117,122 @@ class CanvasCoreConsistencyTest {
             for (j in 0 until expKept.length()) {
                 assertEquals("简化保留点[$j] 不一致", expKept.getInt(j), kept[j])
             }
+        }
+    }
+
+    // MARK: - M1-1 视口变换与无限画布
+
+    /** 屏幕坐标 ↔ 页面坐标往返一致（偏差 ≤1/scale）。 */
+    @Test
+    fun viewportRoundtrip() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "viewport.roundtrip") continue
+            val vp = Viewport(c.getDouble("scale"), c.getInt("offset_x"), c.getInt("offset_y"))
+            val sps = c.getJSONArray("screen_points")
+            for (j in 0 until sps.length()) {
+                val sp = sps.getJSONObject(j)
+                val (px, py) = vp.screenToPage(sp.getDouble("sx"), sp.getDouble("sy"))
+                val (sx2, sy2) = vp.pageToScreen(px, py)
+                val err = maxOf(
+                    Math.abs(sx2 - sp.getDouble("sx")),
+                    Math.abs(sy2 - sp.getDouble("sy")),
+                )
+                assertTrue("往返误差超阈值", err <= 1.0 / vp.scale + 1e-9)
+            }
+        }
+    }
+
+    /** 以锚点缩放后锚点页面坐标不变。 */
+    @Test
+    fun viewportZoomAnchor() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "viewport.zoom_anchor") continue
+            val vp = Viewport(c.getDouble("scale"), c.getInt("offset_x"), c.getInt("offset_y"))
+            val anchor = c.getJSONObject("anchor")
+            val ax = anchor.getDouble("sx"); val ay = anchor.getDouble("sy")
+            val (px0, py0) = vp.screenToPage(ax, ay)
+            val vp2 = vp.zoom(c.getDouble("factor"), ax, ay)
+            val (px1, py1) = vp2.screenToPage(ax, ay)
+            assertEquals("锚点 x 漂移", px0, px1)
+            assertEquals("锚点 y 漂移", py0, py1)
+        }
+    }
+
+    /** 100 次往返平移后 offset 归零（无漂移）。 */
+    @Test
+    fun viewportTranslateRoundtrip() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "viewport.translate_roundtrip") continue
+            var vp = Viewport(c.getDouble("scale"), 0, 0)
+            val dx = c.getDouble("dx"); val dy = c.getDouble("dy")
+            val times = c.getInt("times")
+            repeat(times) { vp = vp.translate(dx, dy) }
+            repeat(times) { vp = vp.translate(-dx, -dy) }
+            assertEquals("offsetX 漂移", 0, vp.offsetX)
+            assertEquals("offsetY 漂移", 0, vp.offsetY)
+        }
+    }
+
+    /** 内容包围盒动态增长。 */
+    @Test
+    fun boundsGrowth() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "bounds.growth") continue
+            val cb = ContentBounds()
+            val pts = c.getJSONArray("points")
+            for (j in 0 until pts.length()) {
+                val p = pts.getJSONObject(j)
+                cb.include(p.getInt("x"), p.getInt("y"))
+            }
+            val e = c.getJSONObject("expected")
+            assertEquals(e.getInt("min_x"), cb.minX)
+            assertEquals(e.getInt("min_y"), cb.minY)
+            assertEquals(e.getInt("max_x"), cb.maxX)
+            assertEquals(e.getInt("max_y"), cb.maxY)
+            assertEquals(e.getInt("width"), cb.width)
+            assertEquals(e.getInt("height"), cb.height)
+        }
+    }
+
+    /** 导出裁切边界（内容包围盒+留白，不含空白）。 */
+    @Test
+    fun boundsExportCrop() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "bounds.export_crop") continue
+            val b = c.getJSONObject("bounds")
+            val cb = ContentBounds()
+            cb.include(b.getInt("min_x"), b.getInt("min_y"))
+            cb.include(b.getInt("max_x"), b.getInt("max_y"))
+            val crop = cb.exportCrop(c.getInt("margin")) ?: throw AssertionError("导出裁切不应为 null")
+            val e = c.getJSONObject("expected")
+            assertEquals(e.getInt("x"), crop.x)
+            assertEquals(e.getInt("y"), crop.y)
+            assertEquals(e.getInt("w"), crop.w)
+            assertEquals(e.getInt("h"), crop.h)
+        }
+    }
+
+    /** A4 物理尺寸(mm) → 定点坐标。 */
+    @Test
+    fun metricsMmToPoints() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "metrics.mm_to_points") continue
+            val m = PageMetrics(c.getDouble("width_mm"), c.getDouble("height_mm"))
+            val e = c.getJSONObject("expected")
+            assertEquals(e.getInt("width_points"), m.widthPoints)
+            assertEquals(e.getInt("height_points"), m.heightPoints)
         }
     }
 }
