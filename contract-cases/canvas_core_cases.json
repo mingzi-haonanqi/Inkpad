@@ -717,6 +717,260 @@
           "expected": 0.0
         }
       ]
+    },
+    {
+      "id": "eraser-radius-001",
+      "name": "橡皮半径档位：索引0=4,2=12,5=64，默认12，乘缩放系数",
+      "algorithm": "eraser.radius",
+      "cases": [
+        {
+          "level": 0,
+          "scale": 1.0,
+          "expected": 4.0
+        },
+        {
+          "level": 2,
+          "scale": 1.0,
+          "expected": 12.0
+        },
+        {
+          "level": 5,
+          "scale": 1.0,
+          "expected": 64.0
+        },
+        {
+          "level": 2,
+          "scale": 1.5,
+          "expected": 18.0
+        },
+        {
+          "level": 99,
+          "scale": 1.0,
+          "expected": 64.0
+        }
+      ]
+    },
+    {
+      "id": "eraser-radius-clamp-001",
+      "name": "橡皮半径连续值钳制 4-64pt",
+      "algorithm": "eraser.radius_clamp",
+      "cases": [
+        {
+          "radius": 1.0,
+          "expected": 4.0
+        },
+        {
+          "radius": 30.0,
+          "expected": 30.0
+        },
+        {
+          "radius": 100.0,
+          "expected": 64.0
+        }
+      ]
+    },
+    {
+      "id": "eraser-hit-single-001",
+      "name": "一级擦除：点选命中最近笔画（距离<max(半径,笔宽)）",
+      "algorithm": "eraser.hit_single",
+      "x": 100,
+      "y": 100,
+      "radius_pt": 12.0,
+      "strokes": [
+        {
+          "id": "s1",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 100,
+              "y": 100
+            },
+            {
+              "x": 120,
+              "y": 100
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 300,
+              "y": 300
+            },
+            {
+              "x": 320,
+              "y": 300
+            }
+          ]
+        }
+      ],
+      "expected": "s1"
+    },
+    {
+      "id": "eraser-hit-single-002",
+      "name": "一级擦除：距离超过阈值不命中",
+      "algorithm": "eraser.hit_single",
+      "x": 100,
+      "y": 100,
+      "radius_pt": 4.0,
+      "strokes": [
+        {
+          "id": "s1",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 200,
+              "y": 200
+            },
+            {
+              "x": 220,
+              "y": 200
+            }
+          ]
+        }
+      ],
+      "expected": null
+    },
+    {
+      "id": "eraser-hit-region-001",
+      "name": "二级擦除：选区擦除，包围盒相交/包含命中",
+      "algorithm": "eraser.hit_region",
+      "region": [
+        0,
+        0,
+        150,
+        150
+      ],
+      "strokes": [
+        {
+          "id": "inside",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 50,
+              "y": 50
+            },
+            {
+              "x": 100,
+              "y": 50
+            }
+          ]
+        },
+        {
+          "id": "outside",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 500,
+              "y": 500
+            },
+            {
+              "x": 600,
+              "y": 500
+            }
+          ]
+        },
+        {
+          "id": "cross",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 100,
+              "y": 100
+            },
+            {
+              "x": 200,
+              "y": 100
+            }
+          ]
+        }
+      ],
+      "expected_ids": [
+        "inside",
+        "cross"
+      ]
+    },
+    {
+      "id": "eraser-hit-all-001",
+      "name": "三级擦除：清页返回全部笔画",
+      "algorithm": "eraser.hit_all",
+      "strokes": [
+        {
+          "id": "a",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 10,
+              "y": 0
+            }
+          ]
+        },
+        {
+          "id": "b",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 100,
+              "y": 100
+            },
+            {
+              "x": 110,
+              "y": 100
+            }
+          ]
+        }
+      ],
+      "expected_ids": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "eraser-index-001",
+      "name": "网格索引：候选检索只返回相邻单元笔画",
+      "algorithm": "eraser.index",
+      "x": 100,
+      "y": 100,
+      "radius_pt": 12.0,
+      "strokes": [
+        {
+          "id": "near",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 90,
+              "y": 90
+            },
+            {
+              "x": 110,
+              "y": 90
+            }
+          ]
+        },
+        {
+          "id": "far",
+          "base_width_mm": 0.5,
+          "points": [
+            {
+              "x": 5000,
+              "y": 5000
+            },
+            {
+              "x": 5100,
+              "y": 5000
+            }
+          ]
+        }
+      ],
+      "expected_contains": [
+        "near"
+      ]
     }
   ]
 }

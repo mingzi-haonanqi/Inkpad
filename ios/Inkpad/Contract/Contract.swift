@@ -118,6 +118,7 @@ public protocol PageRepository: Sendable {
     func listPages(notebookId: String, cursor: String?, limit: Int) async throws -> PageOf<PageMetaDTO>
     func loadStrokes(pageId: String, chunkIndex: Int) async throws -> [StrokeDTO]
     func saveStrokes(pageId: String, strokes: [StrokeDTO], expectedRevision: Int) async throws -> SaveResult
+    func deleteStrokes(pageId: String, strokeIds: [String], expectedRevision: Int) async throws -> SaveResult
 }
 
 // MARK: - 页面元数据 DTO（saveStrokes 调用链所需的最小类型）
@@ -133,6 +134,46 @@ public struct PageMetaDTO: Equatable, Sendable {
         self.notebookId = notebookId
         self.title = title
         self.revision = revision
+    }
+}
+
+// MARK: - 设置 DTO（契约 3.1 SettingsDTO）
+
+/// 用户设置（契约 3.1 SettingsDTO）。eraserRadiusLevel 为橡皮半径档位索引 0–5。
+public struct SettingsDTO: Equatable, Sendable {
+    public var theme: String
+    public var defaultTool: StrokeTool
+    public var strokeWidthLevel: Int
+    public var eraserRadiusLevel: Int
+    public var palmRejectionEnabled: Bool
+    public var palmRejectionLevel: Int
+    public var recognitionEnabled: Bool
+    public var toolbarSize: String
+    public var toolbarAutoHide: Bool
+    public var autoBackupTarget: String?
+
+    public init(
+        theme: String,
+        defaultTool: StrokeTool,
+        strokeWidthLevel: Int,
+        eraserRadiusLevel: Int,
+        palmRejectionEnabled: Bool,
+        palmRejectionLevel: Int,
+        recognitionEnabled: Bool,
+        toolbarSize: String,
+        toolbarAutoHide: Bool,
+        autoBackupTarget: String? = nil
+    ) {
+        self.theme = theme
+        self.defaultTool = defaultTool
+        self.strokeWidthLevel = strokeWidthLevel
+        self.eraserRadiusLevel = eraserRadiusLevel
+        self.palmRejectionEnabled = palmRejectionEnabled
+        self.palmRejectionLevel = palmRejectionLevel
+        self.recognitionEnabled = recognitionEnabled
+        self.toolbarSize = toolbarSize
+        self.toolbarAutoHide = toolbarAutoHide
+        self.autoBackupTarget = autoBackupTarget
     }
 }
 

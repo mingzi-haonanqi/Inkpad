@@ -75,6 +75,22 @@ data class PageMetaDTO(
     val revision: Int,
 )
 
+// MARK: - 设置 DTO（契约 3.1 SettingsDTO）
+
+/** 用户设置（契约 3.1 SettingsDTO）。eraserRadiusLevel 为橡皮半径档位索引 0–5。 */
+data class SettingsDTO(
+    val theme: String,
+    val defaultTool: StrokeTool,
+    val strokeWidthLevel: Int,
+    val eraserRadiusLevel: Int,
+    val palmRejectionEnabled: Boolean,
+    val palmRejectionLevel: Int,
+    val recognitionEnabled: Boolean,
+    val toolbarSize: String,
+    val toolbarAutoHide: Boolean,
+    val autoBackupTarget: String? = null,
+)
+
 // MARK: - PageRepository 接口（M0-1 依赖面）
 
 /** 页面仓储接口。前端渲染层只依赖本接口，不感知业务实现。 */
@@ -90,6 +106,12 @@ interface PageRepository {
     suspend fun saveStrokes(
         pageId: String,
         strokes: List<StrokeDTO>,
+        expectedRevision: Int,
+    ): SaveResult
+
+    suspend fun deleteStrokes(
+        pageId: String,
+        strokeIds: List<String>,
         expectedRevision: Int,
     ): SaveResult
 }

@@ -17,6 +17,8 @@ import com.inkpad.render.Viewport
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -326,6 +328,121 @@ class CanvasCoreConsistencyTest {
                 assertEquals("elapsed ${sc.getDouble("elapsed_ms")}", sc.getDouble("expected"),
                     laserAlpha(sc.getDouble("elapsed_ms")), 1e-9)
             }
+        }
+    }
+
+    // MARK: - M1-3 橡皮擦
+
+    private fun toStrokes(specs: JSONArray): List<StrokeHitView> {
+        return (0 until specs.length()).map { i ->
+            val s = specs.getJSONObject(i)
+            StrokeHitView(
+                id = s.getString("id"),
+                baseWidthMm = s.getDouble("base_width_mm"),
+                points = toPoints(s.getJSONArray("points")),
+            )
+        }
+    }
+
+    /** 橡皮半径档位与缩放系数，与参考实现一致。 */
+    @Test
+    fun eraserRadiusConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.radius") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = eraserRadiusPt(sc.getInt("level"), sc.optDouble("scale", 1.0))
+                assertEquals("level ${sc.getInt("level")}", sc.getDouble("expected"), r, 1e-9)
+            }
+        }
+    }
+
+    /** 橡皮半径连续值钳制 4–64pt。 */
+    @Test
+    fun eraserRadiusClampConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.radius_clamp") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("radius ${sc.getDouble("radius")}", sc.getDouble("expected"),
+                    clampRadiusPt(sc.getDouble("radius")), 1e-9)
+            }
+        }
+    }
+
+    /** 一级擦除：点选命中最近笔画。 */
+    @Test
+    fun eraserHitSingleConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.hit_single") continue
+            val strokes = toStrokes(c.getJSONArray("strokes"))
+            val out = hitSingle(c.getInt("x"), c.getInt("y"), strokes, c.getDouble("radius_pt"))
+            if (c.isNull("expected")) {
+                assertNull("应无命中", out)
+            } else {
+                assertNotNull("应命中", out)
+                assertEquals("命中 id", c.getString("expected"), out!!.id)
+            }
+        }
+    }
+
+    /** 二级擦除：选区擦除命中。 */
+    @Test
+    fun eraserHitRegionConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.hit_region") continue
+            val strokes = toStrokes(c.getJSONArray("strokes"))
+            val region = c.getJSONArray("region")
+            val r = intArrayOf(region.getInt(0), region.getInt(1), region.getInt(2), region.getInt(3))
+            val out = hitRegion(r, strokes)
+            val got = out.map { it.id }.sorted()
+            val exp = (0 until c.getJSONArray("expected_ids").length())
+                .map { c.getJSONArray("expected_ids").getString(it) }.sorted()
+            assertEquals("选区命中", exp, got)
+        }
+    }
+
+    /** 三级擦除：清页返回全部。 */
+    @Test
+    fun eraserHitAllConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.hit_all") continue
+            val strokes = toStrokes(c.getJSONArray("strokes"))
+            val out = hitAll(strokes)
+            val got = out.map { it.id }.sorted()
+            val exp = (0 until c.getJSONArray("expected_ids").length())
+                .map { c.getJSONArray("expected_ids").getString(it) }.sorted()
+            assertEquals("清页命中", exp, got)
+        }
+    }
+
+    /** 网格索引：候选检索只返回相邻单元笔画。 */
+    @Test
+    fun eraserIndexConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "eraser.index") continue
+            val strokes = toStrokes(c.getJSONArray("strokes"))
+            val idx = StrokeIndex()
+            idx.build(strokes)
+            val out = idx.candidates(c.getInt("x"), c.getInt("y"), c.getDouble("radius_pt"))
+            val got = out.map { it.id }.sorted()
+            val exp = (0 until c.getJSONArray("expected_contains").length())
+                .map { c.getJSONArray("expected_contains").getString(it) }.sorted()
+            assertEquals("索引候选", exp, got)
         }
     }
 }

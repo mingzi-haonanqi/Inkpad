@@ -50,6 +50,27 @@ class InMemoryPageRepository : PageRepository {
         return SaveResult(next, listOf(existing.size / 512))
     }
 
+    override suspend fun deleteStrokes(
+        pageId: String,
+        strokeIds: List<String>,
+        expectedRevision: Int,
+    ): SaveResult {
+        val current = revisions[pageId] ?: 0
+        if (current != expectedRevision) {
+            throw DomainError.Conflict(
+                ConflictReason.REVISION_MISMATCH,
+                "expected $expectedRevision, actual $current",
+            )
+        }
+        val existing = this.strokes[pageId] ?: return SaveResult(current, emptyList())
+        val toRemove = strokeIds.toHashSet()
+        val kept = existing.filter { it.id !in toRemove }
+        strokes[pageId] = kept.toMutableList()
+        val next = current + 1
+        revisions[pageId] = next
+        return SaveResult(next, listOf(kept.size / 512))
+    }
+
     /** 测试辅助：预置页面。 */
     fun seedPage(meta: PageMetaDTO) {
         pages[meta.id] = meta

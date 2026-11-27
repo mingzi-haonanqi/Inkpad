@@ -22,6 +22,10 @@ from .brush import (
     Tool, brush_spec, blend_mode_for, is_light_color,
     stroke_widths, is_ink, fade_out_ms, laser_alpha,
 )
+from .eraser import (
+    eraser_radius_pt, clamp_radius_pt, StrokeIndex,
+    hit_single, hit_region, hit_all, Stroke,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -35,6 +39,22 @@ def _load_cases():
 
 def _pts(specs):
     return [Point(s["x"], s["y"], s.get("pressure", 100), s.get("dt_ms", 8)) for s in specs]
+
+
+def _strokes(specs):
+    """从用例 JSON 构造 Stroke 列表（橡皮擦用例用）。"""
+    strokes = []
+    for s in specs:
+        pts = _pts(s["points"])
+        st = Stroke(
+            id=s["id"],
+            tool="pen",
+            color="#000000FF",
+            base_width_mm=s["base_width_mm"],
+            points=pts,
+        )
+        strokes.append(st)
+    return strokes
 
 
 def _run():
@@ -181,6 +201,40 @@ def _run():
                 for lc in c["cases"]:
                     a = laser_alpha(lc["elapsed_ms"])
                     assert abs(a - lc["expected"]) < 1e-9, f"elapsed={lc['elapsed_ms']} alpha={a} 期望 {lc['expected']}"
+            elif alg == "eraser.radius":
+                for rc in c["cases"]:
+                    r = eraser_radius_pt(rc["level"], rc.get("scale", 1.0))
+                    assert abs(r - rc["expected"]) < 1e-9, f"level={rc['level']} r={r} 期望 {rc['expected']}"
+            elif alg == "eraser.radius_clamp":
+                for rc in c["cases"]:
+                    r = clamp_radius_pt(rc["radius"])
+                    assert abs(r - rc["expected"]) < 1e-9, f"radius={rc['radius']} r={r} 期望 {rc['expected']}"
+            elif alg == "eraser.hit_single":
+                strokes = _strokes(c["strokes"])
+                out = hit_single(c["x"], c["y"], strokes, c["radius_pt"])
+                if c["expected"] is None:
+                    assert out is None, f"应无命中，实际 {out.id if out else None}"
+                else:
+                    assert out is not None, "应命中但返回 None"
+                    assert out.id == c["expected"], f"命中 {out.id} 期望 {c['expected']}"
+            elif alg == "eraser.hit_region":
+                strokes = _strokes(c["strokes"])
+                region = tuple(c["region"])
+                out = hit_region(region, strokes)
+                got = sorted(s.id for s in out)
+                assert got == sorted(c["expected_ids"]), f"命中 {got} 期望 {c['expected_ids']}"
+            elif alg == "eraser.hit_all":
+                strokes = _strokes(c["strokes"])
+                out = hit_all(strokes)
+                got = sorted(s.id for s in out)
+                assert got == sorted(c["expected_ids"]), f"命中 {got} 期望 {c['expected_ids']}"
+            elif alg == "eraser.index":
+                strokes = _strokes(c["strokes"])
+                idx = StrokeIndex()
+                idx.build(strokes)
+                out = idx.candidates(c["x"], c["y"], c["radius_pt"])
+                got = sorted(s.id for s in out)
+                assert got == sorted(c["expected_contains"]), f"候选 {got} 期望 {c['expected_contains']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1
