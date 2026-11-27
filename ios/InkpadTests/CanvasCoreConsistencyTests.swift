@@ -549,6 +549,93 @@ final class CanvasCoreConsistencyTests: XCTestCase {
                            CanvasPoint(x: 20, y: 0, pressure: 255, dtMs: 8)]
                 let r = ShapeCore.generateShape(pts, confidence: c["confidence"] as! Double)
                 XCTAssertEqual(r.ok, c["expected_ok"] as! Bool)
+            } else if alg == "toolbar.icon_size" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(ToolbarCore.toolbarIconSize(sc["size"] as! String),
+                                   sc["expected"] as! Double)
+                }
+            } else if alg == "toolbar.continuous_scale" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(ToolbarCore.continuousScale(sc["scale"] as! Double),
+                                   sc["expected"] as! Double, accuracy: 1e-9)
+                }
+            } else if alg == "toolbar.autohide" {
+                for tc in c["cases"] as! [[String: Any]] {
+                    var s = ToolbarCore.resetToolbar()
+                    for st in tc["steps"] as! [[String: Any]] {
+                        s = ToolbarCore.stepToolbar(s, dtMs: st["dt"] as! Double,
+                                                   panelOpen: st["panel"] as? Bool ?? false,
+                                                   penDown: st["pen"] as? Bool ?? false)
+                    }
+                    let last = (tc["steps"] as! [[String: Any]]).last!
+                    if let ep = last["expected_phase"] as? String {
+                        XCTAssertEqual(s.phase.rawValue, ep)
+                    }
+                }
+            } else if alg == "adapt.detect" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(AdaptCore.detectForm(widthPt: sc["w"] as! Double,
+                                                        heightPt: sc["h"] as! Double).rawValue,
+                                   sc["expected"] as! String)
+                }
+            } else if alg == "adapt.spec" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let sp = AdaptCore.adaptSpec(widthPt: sc["w"] as! Double,
+                                                 heightPt: sc["h"] as! Double)
+                    XCTAssertEqual(sp.toolbarDock.rawValue, sc["expected_dock"] as! String)
+                    XCTAssertEqual(sp.drawer.rawValue, sc["expected_drawer"] as! String)
+                    XCTAssertEqual(sp.thumbnailStrip, sc["expected_strip"] as! Bool)
+                    XCTAssertEqual(sp.panelHeightRatio, sc["expected_ratio"] as! Double, accuracy: 1e-9)
+                }
+            } else if alg == "adapt.panel_height" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let form = (sc["form"] as! String) == "phone"
+                        ? AdaptCore.FormFactor.phone : AdaptCore.FormFactor.tablet
+                    XCTAssertEqual(AdaptCore.panelHeightLimit(heightPt: sc["h"] as! Double, form: form),
+                                   sc["expected"] as! Double, accuracy: 1e-9)
+                }
+            } else if alg == "designsystem.contrast" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let check = sc["check"] as! String
+                    let got: Bool
+                    if check == "ink" {
+                        got = DesignSystemCore.inkContrastOk(sc["fg"] as! String, sc["bg"] as! String)
+                    } else if check == "tool" {
+                        got = DesignSystemCore.toolContrastOk(sc["fg"] as! String, sc["bg"] as! String)
+                    } else {
+                        got = DesignSystemCore.accentContrastOk(sc["fg"] as! String, sc["bg"] as! String)
+                    }
+                    XCTAssertEqual(got, sc["expected"] as! Bool)
+                }
+            } else if alg == "designsystem.contrast_value" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(DesignSystemCore.contrastRatio(sc["fg"] as! String, sc["bg"] as! String),
+                                   sc["expected"] as! Double, accuracy: 0.001)
+                }
+            } else if alg == "designsystem.palette" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    XCTAssertEqual(DesignSystemCore.defaultPalette.count, sc["expected_default"] as! Int)
+                    XCTAssertEqual(DesignSystemCore.fullPalette.count, sc["expected_full"] as! Int)
+                }
+            } else if alg == "settings.status" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let kind = SettingsCore.StatusKind(rawValue: sc["kind"] as! String)!
+                    let m = SettingsCore.statusMessage(kind,
+                                                       pendingPages: sc["pending"] as? Int ?? 0,
+                                                       daysAgo: sc["days"] as? Int ?? 0)
+                    XCTAssertEqual(m.text, sc["expected_text"] as! String)
+                }
+            } else if alg == "settings.modal" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let kind = SettingsCore.StatusKind(rawValue: sc["kind"] as! String)!
+                    XCTAssertEqual(SettingsCore.isModal(kind), sc["expected"] as! Bool)
+                }
+            } else if alg == "settings.undo_bar" {
+                for sc in c["cases"] as! [[String: Any]] {
+                    let bar = SettingsCore.newUndoBar().tick(sc["dt"] as! Int)
+                    XCTAssertEqual(bar.remainingMs, sc["expected_remaining"] as! Int)
+                    XCTAssertEqual(SettingsCore.undoBarActive(bar), sc["expected_active"] as! Bool)
+                }
             }
         }
     }

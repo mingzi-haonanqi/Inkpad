@@ -457,3 +457,44 @@ data class DerivedGraphicDTO(
     val rect: RectI,
     val createdAt: Long,
 )
+
+// MARK: - 设置仓储（契约 3.1 SettingsRepository，M4-4）
+
+/**
+ * 设置仓储契约。前端设置页与工具栏「更多」入口共用本接口。
+ * 设置项持久化，重启恢复；自动隐藏默认开启（toolbarAutoHide=true）。
+ */
+interface SettingsRepository {
+    /** 观察设置（返回当前快照；平台实现可流式推送）。 */
+    suspend fun observeSettings(): SettingsDTO
+
+    /** 更新单个或多个设置项（patch 字段非空表示修改）。 */
+    suspend fun updateSettings(patch: SettingsPatch): SettingsDTO
+}
+
+/** 设置增量更新（契约 SettingsPatch）。字段可空表示不改。 */
+data class SettingsPatch(
+    val theme: String? = null,
+    val defaultTool: StrokeTool? = null,
+    val strokeWidthLevel: Int? = null,
+    val eraserRadiusLevel: Int? = null,
+    val palmRejectionEnabled: Boolean? = null,
+    val palmRejectionLevel: Int? = null,
+    val recognitionEnabled: Boolean? = null,
+    val toolbarSize: String? = null,
+    val toolbarAutoHide: Boolean? = null,
+    val autoBackupTarget: String? = null,
+)
+
+/** 设置默认值（契约 SettingsDTO.defaults，M4-4）。自动隐藏默认开启。 */
+object SettingsDefaults {
+    const val THEME = "system"
+    val DEFAULT_TOOL = StrokeTool.PEN
+    const val STROKE_WIDTH_LEVEL = 1
+    const val ERASER_RADIUS_LEVEL = 2
+    const val PALM_REJECTION_ENABLED = true
+    const val PALM_REJECTION_LEVEL = 1
+    const val RECOGNITION_ENABLED = true
+    const val TOOLBAR_SIZE = "standard"
+    const val TOOLBAR_AUTO_HIDE = true
+}

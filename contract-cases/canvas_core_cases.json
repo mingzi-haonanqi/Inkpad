@@ -2589,6 +2589,353 @@
       "algorithm": "shape.generate",
       "confidence": 0.4,
       "expected_ok": false
+    },
+    {
+      "id": "toolbar.icon-size-001",
+      "name": "工具栏缩放档位 → 图标基准尺寸（28/36/44pt）",
+      "algorithm": "toolbar.icon_size",
+      "cases": [
+        {
+          "size": "small",
+          "expected": 28.0
+        },
+        {
+          "size": "standard",
+          "expected": 36.0
+        },
+        {
+          "size": "large",
+          "expected": 44.0
+        },
+        {
+          "size": "bogus",
+          "expected": 36.0
+        }
+      ]
+    },
+    {
+      "id": "toolbar.continuous-scale-001",
+      "name": "连续缩放夹紧与量化（0.8–1.3，步进 0.1）",
+      "algorithm": "toolbar.continuous_scale",
+      "cases": [
+        {
+          "scale": 0.5,
+          "expected": 0.8
+        },
+        {
+          "scale": 1.35,
+          "expected": 1.3
+        },
+        {
+          "scale": 1.05,
+          "expected": 1.0
+        },
+        {
+          "scale": 1.04,
+          "expected": 1.0
+        },
+        {
+          "scale": 1.25,
+          "expected": 1.2
+        }
+      ]
+    },
+    {
+      "id": "toolbar.autohide-001",
+      "name": "自动隐藏退场时序：2s→32%，5s→0，抬笔0.4s恢复",
+      "algorithm": "toolbar.autohide",
+      "cases": [
+        {
+          "steps": [
+            {
+              "dt": 1500,
+              "pen": false,
+              "panel": false,
+              "expected_phase": "visible"
+            }
+          ],
+          "note": "静止 1.5s 仍可见"
+        },
+        {
+          "steps": [
+            {
+              "dt": 1500,
+              "pen": false,
+              "panel": false
+            },
+            {
+              "dt": 1000,
+              "pen": false,
+              "panel": false,
+              "expected_phase": "dim"
+            }
+          ],
+          "note": "累计 2.5s 淡至 32%"
+        },
+        {
+          "steps": [
+            {
+              "dt": 1500,
+              "pen": false,
+              "panel": false
+            },
+            {
+              "dt": 1000,
+              "pen": false,
+              "panel": false
+            },
+            {
+              "dt": 3000,
+              "pen": false,
+              "panel": false,
+              "expected_phase": "hidden"
+            }
+          ],
+          "note": "累计 5.5s 完全隐藏"
+        }
+      ]
+    },
+    {
+      "id": "toolbar.autohide-002",
+      "name": "自动隐藏：面板打开保持 100%，关闭自动隐藏恒 100%",
+      "algorithm": "toolbar.autohide_edge",
+      "cases": [
+        {
+          "panel": true,
+          "expected_phase": "visible",
+          "expected_opacity": 1.0
+        },
+        {
+          "panel": false,
+          "auto_hide": false,
+          "expected_phase": "visible",
+          "expected_opacity": 1.0
+        }
+      ]
+    },
+    {
+      "id": "adapt.detect-001",
+      "name": "断点判定：短边 <600pt 手机，≥600pt 平板",
+      "algorithm": "adapt.detect",
+      "cases": [
+        {
+          "w": 390,
+          "h": 844,
+          "expected": "phone"
+        },
+        {
+          "w": 844,
+          "h": 390,
+          "expected": "phone"
+        },
+        {
+          "w": 1024,
+          "h": 768,
+          "expected": "tablet"
+        },
+        {
+          "w": 600,
+          "h": 800,
+          "expected": "tablet"
+        },
+        {
+          "w": 599,
+          "h": 800,
+          "expected": "phone"
+        }
+      ]
+    },
+    {
+      "id": "adapt.split-view-001",
+      "name": "iPad Split View 分屏降级：短边 <600pt",
+      "algorithm": "adapt.split_view",
+      "cases": [
+        {
+          "w": 390,
+          "h": 844,
+          "expected": true
+        },
+        {
+          "w": 1024,
+          "h": 768,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "adapt.spec-001",
+      "name": "形态决策：手机贴底/全屏抽屉/40%，平板悬浮/侧栏/22%",
+      "algorithm": "adapt.spec",
+      "cases": [
+        {
+          "w": 390,
+          "h": 844,
+          "expected_dock": "bottom",
+          "expected_drawer": "fullscreen",
+          "expected_strip": false,
+          "expected_ratio": 0.4
+        },
+        {
+          "w": 1024,
+          "h": 768,
+          "expected_dock": "floating",
+          "expected_drawer": "sidebar",
+          "expected_strip": true,
+          "expected_ratio": 0.22
+        }
+      ]
+    },
+    {
+      "id": "adapt.panel-height-001",
+      "name": "面板高度上限：手机 ≤40%，平板 ≤22%",
+      "algorithm": "adapt.panel_height",
+      "cases": [
+        {
+          "h": 844,
+          "form": "phone",
+          "expected": 337.6
+        },
+        {
+          "h": 768,
+          "form": "tablet",
+          "expected": 168.96
+        }
+      ]
+    },
+    {
+      "id": "designsystem.contrast-001",
+      "name": "三级对比度：墨≥12:1、中性工具≤3:1、强调色≥3:1",
+      "algorithm": "designsystem.contrast",
+      "cases": [
+        {
+          "fg": "#16181D",
+          "bg": "#FDFDFB",
+          "check": "ink",
+          "expected": true
+        },
+        {
+          "fg": "#EDEFF2",
+          "bg": "#1B1D21",
+          "check": "ink",
+          "expected": true
+        },
+        {
+          "fg": "#F5F5F3",
+          "bg": "#FDFDFB",
+          "check": "tool",
+          "expected": true
+        },
+        {
+          "fg": "#2F6BFF",
+          "bg": "#FDFDFB",
+          "check": "accent",
+          "expected": true
+        },
+        {
+          "fg": "#E5484D",
+          "bg": "#FDFDFB",
+          "check": "accent",
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "designsystem.contrast-value-001",
+      "name": "对比度确定性锚点（三端一致）",
+      "algorithm": "designsystem.contrast_value",
+      "cases": [
+        {
+          "fg": "#16181D",
+          "bg": "#FDFDFB",
+          "expected": 17.437
+        },
+        {
+          "fg": "#EDEFF2",
+          "bg": "#1B1D21",
+          "expected": 14.65
+        }
+      ]
+    },
+    {
+      "id": "designsystem.palette-001",
+      "name": "色板：默认 5 色，展开 12 色",
+      "algorithm": "designsystem.palette",
+      "cases": [
+        {
+          "expected_default": 5,
+          "expected_full": 12
+        }
+      ]
+    },
+    {
+      "id": "settings.status-001",
+      "name": "状态字典 5 种文案（识别中无文案/未识别/备份/空间/内容丢失）",
+      "algorithm": "settings.status",
+      "cases": [
+        {
+          "kind": "recognizing",
+          "expected_text": ""
+        },
+        {
+          "kind": "not_recognized",
+          "pending": 3,
+          "expected_text": "还有 3 页在识别，稍后可见"
+        },
+        {
+          "kind": "backup_stale",
+          "days": 3,
+          "expected_text": "上次备份 3 天前"
+        },
+        {
+          "kind": "backup_stale",
+          "days": 0,
+          "expected_text": "上次备份今天"
+        },
+        {
+          "kind": "quota_exceeded",
+          "expected_text": "空间不足，已暂停备份。去清理"
+        },
+        {
+          "kind": "unsaved",
+          "expected_text": "这页有未保存的修改，先保存再离开"
+        }
+      ]
+    },
+    {
+      "id": "settings.modal-001",
+      "name": "全产品唯一模态：内容将丢失",
+      "algorithm": "settings.modal",
+      "cases": [
+        {
+          "kind": "unsaved",
+          "expected": true
+        },
+        {
+          "kind": "quota_exceeded",
+          "expected": false
+        },
+        {
+          "kind": "recognizing",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "settings.undo-bar-001",
+      "name": "5 秒撤销条倒计时",
+      "algorithm": "settings.undo_bar",
+      "cases": [
+        {
+          "dt": 1000,
+          "expected_remaining": 4000,
+          "expected_active": true
+        },
+        {
+          "dt": 5000,
+          "expected_remaining": 0,
+          "expected_active": false
+        }
+      ]
     }
   ]
 }

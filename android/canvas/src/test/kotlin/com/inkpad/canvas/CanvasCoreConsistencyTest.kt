@@ -1440,4 +1440,229 @@ class CanvasCoreConsistencyTest {
             assertEquals("ok", c.getBoolean("expected_ok"), r.ok)
         }
     }
+
+    @Test
+    fun toolbarIconSizeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "toolbar.icon_size") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("size=${sc.getString("size")}",
+                    sc.getDouble("expected"), Toolbar.toolbarIconSize(sc.getString("size")), 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun toolbarContinuousScaleConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "toolbar.continuous_scale") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("scale=${sc.getDouble("scale")}",
+                    sc.getDouble("expected"), Toolbar.continuousScale(sc.getDouble("scale")), 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun toolbarAutoHideConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "toolbar.autohide") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val tc = sub.getJSONObject(j)
+                val steps = tc.getJSONArray("steps")
+                var s = Toolbar.resetToolbar()
+                for (k in 0 until steps.length()) {
+                    val st = steps.getJSONObject(k)
+                    s = Toolbar.stepToolbar(s, st.getDouble("dt"),
+                        panelOpen = st.optBoolean("panel", false),
+                        penDown = st.optBoolean("pen", false))
+                }
+                val last = steps.getJSONObject(steps.length() - 1)
+                if (last.has("expected_phase")) {
+                    assertEquals("phase", last.getString("expected_phase"), s.phase.name.lowercase())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun toolbarAutoHideEdgeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "toolbar.autohide_edge") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val s = Toolbar.stepToolbar(Toolbar.resetToolbar(), 8000.0,
+                    panelOpen = sc.getBoolean("panel"), penDown = false,
+                    autoHide = sc.optBoolean("auto_hide", true))
+                assertEquals("phase", sc.getString("expected_phase"), s.phase.name.lowercase())
+                assertEquals("opacity", sc.getDouble("expected_opacity"), s.opacity, 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun adaptDetectConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "adapt.detect") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("w=${sc.getDouble("w")},h=${sc.getDouble("h")}",
+                    sc.getString("expected"),
+                    Adapt.detectForm(sc.getDouble("w"), sc.getDouble("h")).name.lowercase())
+            }
+        }
+    }
+
+    @Test
+    fun adaptSpecConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "adapt.spec") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val sp = Adapt.adaptSpec(sc.getDouble("w"), sc.getDouble("h"))
+                assertEquals("dock", sc.getString("expected_dock"), sp.toolbarDock.name.lowercase())
+                assertEquals("drawer", sc.getString("expected_drawer"), sp.drawer.name.lowercase())
+                assertEquals("strip", sc.getBoolean("expected_strip"), sp.thumbnailStrip)
+                assertEquals("ratio", sc.getDouble("expected_ratio"), sp.panelHeightRatio, 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun adaptPanelHeightConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "adapt.panel_height") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val form = if (sc.getString("form") == "phone")
+                    Adapt.FormFactor.PHONE else Adapt.FormFactor.TABLET
+                assertEquals("h=${sc.getDouble("h")}",
+                    sc.getDouble("expected"), Adapt.panelHeightLimit(sc.getDouble("h"), form), 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun designSystemContrastConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "designsystem.contrast") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val got = when (sc.getString("check")) {
+                    "ink" -> DesignSystem.inkContrastOk(sc.getString("fg"), sc.getString("bg"))
+                    "tool" -> DesignSystem.toolContrastOk(sc.getString("fg"), sc.getString("bg"))
+                    else -> DesignSystem.accentContrastOk(sc.getString("fg"), sc.getString("bg"))
+                }
+                assertEquals("${sc.getString("fg")}/${sc.getString("bg")}",
+                    sc.getBoolean("expected"), got)
+            }
+        }
+    }
+
+    @Test
+    fun designSystemContrastValueConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "designsystem.contrast_value") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("${sc.getString("fg")}/${sc.getString("bg")}",
+                    sc.getDouble("expected"),
+                    DesignSystem.contrastRatio(sc.getString("fg"), sc.getString("bg")), 0.001)
+            }
+        }
+    }
+
+    @Test
+    fun designSystemPaletteConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "designsystem.palette") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("default", sc.getInt("expected_default"), DesignSystem.DEFAULT_PALETTE.size)
+                assertEquals("full", sc.getInt("expected_full"), DesignSystem.FULL_PALETTE.size)
+            }
+        }
+    }
+
+    @Test
+    fun settingsStatusConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "settings.status") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val kind = Settings.StatusKind.valueOf(sc.getString("kind").uppercase())
+                val m = Settings.statusMessage(kind,
+                    pendingPages = sc.optInt("pending", 0), daysAgo = sc.optInt("days", 0))
+                assertEquals("kind=${sc.getString("kind")}",
+                    sc.getString("expected_text"), m.text)
+            }
+        }
+    }
+
+    @Test
+    fun settingsModalConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "settings.modal") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val kind = Settings.StatusKind.valueOf(sc.getString("kind").uppercase())
+                assertEquals("kind=${sc.getString("kind")}",
+                    sc.getBoolean("expected"), Settings.isModal(kind))
+            }
+        }
+    }
+
+    @Test
+    fun settingsUndoBarConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "settings.undo_bar") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val bar = Settings.newUndoBar().tick(sc.getInt("dt"))
+                assertEquals("remaining", sc.getInt("expected_remaining"), bar.remainingMs)
+                assertEquals("active", sc.getBoolean("expected_active"), Settings.undoBarActive(bar))
+            }
+        }
+    }
 }

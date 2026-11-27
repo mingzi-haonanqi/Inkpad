@@ -80,6 +80,21 @@ from .graph import (
 from .shape import (
     ShapeKind, classify_shape, generate_shape,
 )
+from .toolbar import (
+    toolbar_icon_size, continuous_scale, reset_toolbar, step_toolbar,
+    ToolbarPhase, ToolbarState,
+)
+from .adapt import (
+    detect_form, is_split_view_degraded, adapt_spec, panel_height_limit,
+    FormFactor, ToolbarDock, DrawerStyle,
+)
+from .designsystem import (
+    contrast_ratio, ink_contrast_ok, tool_contrast_ok, accent_contrast_ok,
+    paper_area_ok, DEFAULT_PALETTE, FULL_PALETTE,
+)
+from .settings import (
+    StatusKind, status_message, is_modal, new_undo_bar, undo_bar_active,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -636,6 +651,87 @@ def _run():
                 pts = [Point(0, 0, 255, 8), Point(10, 10, 255, 8), Point(20, 0, 255, 8)]
                 r = generate_shape(pts, c["confidence"])
                 assert r.ok == c["expected_ok"], f"ok={r.ok} 期望 {c['expected_ok']}"
+            elif alg == "toolbar.icon_size":
+                for pc in c["cases"]:
+                    assert toolbar_icon_size(pc["size"]) == pc["expected"], \
+                        f"size={pc['size']} -> {toolbar_icon_size(pc['size'])}"
+            elif alg == "toolbar.continuous_scale":
+                for pc in c["cases"]:
+                    got = continuous_scale(pc["scale"])
+                    assert abs(got - pc["expected"]) < 1e-9, \
+                        f"scale={pc['scale']} -> {got} 期望 {pc['expected']}"
+            elif alg == "toolbar.autohide":
+                for tc in c["cases"]:
+                    s = reset_toolbar()
+                    for step in tc["steps"]:
+                        s = step_toolbar(s, step["dt"], panel_open=step.get("panel", False),
+                                         pen_down=step.get("pen", False))
+                    if "expected_phase" in tc["steps"][-1]:
+                        assert s.phase.value == tc["steps"][-1]["expected_phase"], \
+                            f"phase={s.phase.value}"
+            elif alg == "toolbar.autohide_edge":
+                for pc in c["cases"]:
+                    s = reset_toolbar()
+                    s = step_toolbar(s, 8000, panel_open=pc["panel"],
+                                     pen_down=False,
+                                     auto_hide=pc.get("auto_hide", True))
+                    assert s.phase.value == pc["expected_phase"], f"phase={s.phase.value}"
+                    assert abs(s.opacity - pc["expected_opacity"]) < 1e-9, f"opacity={s.opacity}"
+            elif alg == "adapt.detect":
+                for pc in c["cases"]:
+                    assert detect_form(pc["w"], pc["h"]).value == pc["expected"], \
+                        f"w={pc['w']},h={pc['h']}"
+            elif alg == "adapt.split_view":
+                for pc in c["cases"]:
+                    assert is_split_view_degraded(pc["w"], pc["h"]) == pc["expected"], \
+                        f"w={pc['w']},h={pc['h']}"
+            elif alg == "adapt.spec":
+                for pc in c["cases"]:
+                    sp = adapt_spec(pc["w"], pc["h"])
+                    assert sp.toolbar_dock.value == pc["expected_dock"], f"dock={sp.toolbar_dock}"
+                    assert sp.drawer.value == pc["expected_drawer"], f"drawer={sp.drawer}"
+                    assert sp.thumbnail_strip == pc["expected_strip"], f"strip={sp.thumbnail_strip}"
+                    assert abs(sp.panel_height_ratio - pc["expected_ratio"]) < 1e-9, \
+                        f"ratio={sp.panel_height_ratio}"
+            elif alg == "adapt.panel_height":
+                for pc in c["cases"]:
+                    form = FormFactor(pc["form"])
+                    got = panel_height_limit(pc["h"], form)
+                    assert abs(got - pc["expected"]) < 1e-9, f"{got} 期望 {pc['expected']}"
+            elif alg == "designsystem.contrast":
+                for pc in c["cases"]:
+                    check = pc["check"]
+                    if check == "ink":
+                        got = ink_contrast_ok(pc["fg"], pc["bg"])
+                    elif check == "tool":
+                        got = tool_contrast_ok(pc["fg"], pc["bg"])
+                    else:
+                        got = accent_contrast_ok(pc["fg"], pc["bg"])
+                    assert got == pc["expected"], f"{pc['fg']}/{pc['bg']} {check}"
+            elif alg == "designsystem.contrast_value":
+                for pc in c["cases"]:
+                    got = contrast_ratio(pc["fg"], pc["bg"])
+                    assert abs(got - pc["expected"]) < 0.001, \
+                        f"{pc['fg']}/{pc['bg']} = {got:.3f} 期望 {pc['expected']}"
+            elif alg == "designsystem.palette":
+                for pc in c["cases"]:
+                    assert len(DEFAULT_PALETTE) == pc["expected_default"]
+                    assert len(FULL_PALETTE) == pc["expected_full"]
+            elif alg == "settings.status":
+                for pc in c["cases"]:
+                    kind = StatusKind(pc["kind"])
+                    m = status_message(kind, pending_pages=pc.get("pending", 0),
+                                       days_ago=pc.get("days", 0))
+                    assert m.text == pc["expected_text"], f"{m.text!r} 期望 {pc['expected_text']!r}"
+            elif alg == "settings.modal":
+                for pc in c["cases"]:
+                    assert is_modal(StatusKind(pc["kind"])) == pc["expected"], \
+                        f"kind={pc['kind']}"
+            elif alg == "settings.undo_bar":
+                for pc in c["cases"]:
+                    b = new_undo_bar().tick(pc["dt"])
+                    assert b.remaining_ms == pc["expected_remaining"], f"remaining={b.remaining_ms}"
+                    assert undo_bar_active(b) == pc["expected_active"], f"active={b.active}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

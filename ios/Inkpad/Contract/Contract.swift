@@ -671,3 +671,56 @@ public protocol GraphicService: Sendable {
     func getGraphic(pageId: String, sourceId: String) async throws -> DerivedGraphicDTO?
     func removeGraphic(pageId: String, sourceId: String) async throws
 }
+
+// MARK: - 设置仓储（契约 3.1 SettingsRepository，M4-4）
+
+/// 设置增量更新（契约 SettingsPatch）。字段可空表示不改。
+public struct SettingsPatch: Equatable, Sendable {
+    public var theme: String?
+    public var defaultTool: StrokeTool?
+    public var strokeWidthLevel: Int?
+    public var eraserRadiusLevel: Int?
+    public var palmRejectionEnabled: Bool?
+    public var palmRejectionLevel: Int?
+    public var recognitionEnabled: Bool?
+    public var toolbarSize: String?
+    public var toolbarAutoHide: Bool?
+    public var autoBackupTarget: String?
+
+    public init(theme: String? = nil, defaultTool: StrokeTool? = nil,
+                strokeWidthLevel: Int? = nil, eraserRadiusLevel: Int? = nil,
+                palmRejectionEnabled: Bool? = nil, palmRejectionLevel: Int? = nil,
+                recognitionEnabled: Bool? = nil, toolbarSize: String? = nil,
+                toolbarAutoHide: Bool? = nil, autoBackupTarget: String? = nil) {
+        self.theme = theme
+        self.defaultTool = defaultTool
+        self.strokeWidthLevel = strokeWidthLevel
+        self.eraserRadiusLevel = eraserRadiusLevel
+        self.palmRejectionEnabled = palmRejectionEnabled
+        self.palmRejectionLevel = palmRejectionLevel
+        self.recognitionEnabled = recognitionEnabled
+        self.toolbarSize = toolbarSize
+        self.toolbarAutoHide = toolbarAutoHide
+        self.autoBackupTarget = autoBackupTarget
+    }
+}
+
+/// 设置仓储契约。前端设置页与工具栏「更多」入口共用本接口。
+/// 设置项持久化，重启恢复；自动隐藏默认开启（toolbarAutoHide=true）。
+public protocol SettingsRepository: Sendable {
+    func observeSettings() async throws -> SettingsDTO
+    func updateSettings(_ patch: SettingsPatch) async throws -> SettingsDTO
+}
+
+/// 设置默认值（契约 SettingsDTO.defaults，M4-4）。自动隐藏默认开启。
+public enum SettingsDefaults {
+    public static let theme = "system"
+    public static let defaultTool = StrokeTool.pen
+    public static let strokeWidthLevel = 1
+    public static let eraserRadiusLevel = 2
+    public static let palmRejectionEnabled = true
+    public static let palmRejectionLevel = 1
+    public static let recognitionEnabled = true
+    public static let toolbarSize = "standard"
+    public static let toolbarAutoHide = true
+}
