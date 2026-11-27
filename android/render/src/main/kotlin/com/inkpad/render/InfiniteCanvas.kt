@@ -45,8 +45,8 @@ data class Viewport(
     val offsetY: Int = 0,
 ) {
     companion object {
-        const val SCALE_MIN = 0.25
-        const val SCALE_MAX = 8.0
+        const val SCALE_MIN = 0.1
+        const val SCALE_MAX = 10.0
     }
 
     /** 屏幕坐标 → 页面坐标（定点，远离零舍入）。 */

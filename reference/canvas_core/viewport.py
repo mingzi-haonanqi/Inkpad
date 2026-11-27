@@ -16,6 +16,10 @@ from .point import COORD_MAX, COORD_MIN, clamp_coord, round_coord
 # 页面坐标量程 0–32767 定点整数，A4 纵向（297mm）映射到约 3508 定点单位。
 MM_TO_PX_300DPI = 300.0 / 25.4  # ≈ 11.811 px/mm
 
+# 缩放范围（前端 7.8 无限画布 / 手势 5.4）：下限 0.1，上限 10。
+SCALE_MIN = 0.1
+SCALE_MAX = 10.0
+
 
 @dataclass(frozen=True)
 class PageMetrics:
@@ -53,7 +57,7 @@ class Viewport:
     offset_x: int = 0
     offset_y: int = 0
 
-    def clamp_scale(self, lo: float = 0.25, hi: float = 8.0) -> "Viewport":
+    def clamp_scale(self, lo: float = SCALE_MIN, hi: float = SCALE_MAX) -> "Viewport":
         """缩放钳制到合理范围，避免浮点下溢/上溢。"""
         return Viewport(scale=max(lo, min(hi, self.scale)),
                         offset_x=self.offset_x, offset_y=self.offset_y)

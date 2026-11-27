@@ -44,8 +44,8 @@ struct Viewport: Equatable, Sendable {
     var offsetX: Int32         // 视口左上角页面坐标（定点）
     var offsetY: Int32
 
-    static let scaleMin = 0.25
-    static let scaleMax = 8.0
+    static let scaleMin = 0.1
+    static let scaleMax = 10.0
 
     init(scale: Double = 1.0, offsetX: Int32 = 0, offsetY: Int32 = 0) {
         self.scale = scale

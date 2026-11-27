@@ -12,7 +12,7 @@
 from __future__ import annotations
 
 from .point import COORD_MAX, clamp_coord
-from .viewport import PageMetrics, Viewport
+from .viewport import PageMetrics, Viewport, SCALE_MAX
 from .bounds import ContentBounds, export_crop, should_expand, EDGE_EXPAND_RATIO
 
 
@@ -60,7 +60,7 @@ def _run():
 
     # 缩放钳制
     vp3 = vp2.zoom_at(100.0, 0, 0)
-    _check("缩放钳制到上限 8.0", vp3.scale == 8.0, f"scale={vp3.scale}")
+    _check(f"缩放钳制到上限 {SCALE_MAX}", vp3.scale == SCALE_MAX, f"scale={vp3.scale}")
     passed += 1
 
     print("\n=== 3. 内容包围盒动态增长 ===")
