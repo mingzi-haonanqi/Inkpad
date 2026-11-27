@@ -96,6 +96,54 @@ data class PageContentDTO(
     val textBlocks: List<TextBlockDTO>,
 )
 
+// MARK: - 笔记本（契约 3.1 NotebookDTO）
+
+/** 笔记本（契约 3.1 NotebookDTO）。 */
+data class NotebookDTO(
+    val id: String,
+    val title: String,
+    val coverColor: String? = null,   // #RRGGBB
+    val pageCount: Int = 0,
+    val sortIndex: Int = 0,
+    val updatedAt: Long = 0,          // epoch 毫秒 UTC
+    val coverPageId: String? = null,
+)
+
+/** 分区（三级结构中间层，小屏默认折叠）。 */
+data class SectionDTO(
+    val id: String,
+    val notebookId: String,
+    val title: String,
+    val sortIndex: Int = 0,
+)
+
+/** 笔记本仓储契约（契约 4.1）。 */
+interface NotebookRepository {
+    /** 列表变更推送（契约 4.1 为 Flow；此处以快照返回，平台层用观察者实现推送）。 */
+    fun observeNotebooks(): List<NotebookDTO>
+
+    /** 一次性读取，含每本页数。 */
+    suspend fun listNotebooks(): List<NotebookDTO>
+
+    /** 新建，默认排序在末尾。 */
+    suspend fun createNotebook(title: String): NotebookDTO
+
+    /** 重命名，空标题回落「未命名笔记本」。 */
+    suspend fun renameNotebook(id: String, title: String): NotebookDTO
+
+    /** 后端重算 sortIndex，只传完整顺序。 */
+    suspend fun reorderNotebooks(orderedIds: List<String>)
+
+    /** 软删除，30 天内可恢复。 */
+    suspend fun deleteNotebook(id: String)
+
+    /** 恢复软删除。 */
+    suspend fun restoreNotebook(id: String): NotebookDTO
+
+    /** 列出某笔记本的分区（按 sortIndex）。 */
+    suspend fun listSections(notebookId: String): List<SectionDTO>
+}
+
 /** 背景资源（契约 3.1 BackgroundDTO）。kind: none/pdf/image。 */
 data class BackgroundDTO(
     val kind: String,

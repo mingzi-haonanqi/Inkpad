@@ -271,6 +271,58 @@ public struct PageMetaDTO: Equatable, Sendable {
     }
 }
 
+// MARK: - 笔记本（契约 3.1 NotebookDTO）
+
+public struct NotebookDTO: Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var coverColor: String?       // #RRGGBB
+    public var pageCount: Int
+    public var sortIndex: Int
+    public var updatedAt: Int64          // epoch 毫秒 UTC
+    public var coverPageId: String?
+
+    public init(id: String, title: String, coverColor: String? = nil,
+                pageCount: Int = 0, sortIndex: Int = 0,
+                updatedAt: Int64 = 0, coverPageId: String? = nil) {
+        self.id = id
+        self.title = title
+        self.coverColor = coverColor
+        self.pageCount = pageCount
+        self.sortIndex = sortIndex
+        self.updatedAt = updatedAt
+        self.coverPageId = coverPageId
+    }
+}
+
+/// 分区（三级结构中间层，小屏默认折叠）。
+public struct SectionDTO: Equatable, Sendable {
+    public var id: String
+    public var notebookId: String
+    public var title: String
+    public var sortIndex: Int
+
+    public init(id: String, notebookId: String, title: String, sortIndex: Int = 0) {
+        self.id = id
+        self.notebookId = notebookId
+        self.title = title
+        self.sortIndex = sortIndex
+    }
+}
+
+// MARK: - 笔记本仓储契约（契约 4.1）
+
+public protocol NotebookRepository: Sendable {
+    func observeNotebooks() -> [NotebookDTO]
+    func listNotebooks() async throws -> [NotebookDTO]
+    func createNotebook(title: String) async throws -> NotebookDTO
+    func renameNotebook(id: String, title: String) async throws -> NotebookDTO
+    func reorderNotebooks(orderedIds: [String]) async throws
+    func deleteNotebook(id: String) async throws
+    func restoreNotebook(id: String) async throws -> NotebookDTO
+    func listSections(notebookId: String) async throws -> [SectionDTO]
+}
+
 // MARK: - 页面元数据部分更新（契约 4.2 updatePageMeta）
 
 public struct PageMetaPatch: Sendable {

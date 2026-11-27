@@ -45,6 +45,10 @@ from .pdfbg import (
 from .insert import (
     font_size_to_points, text_block_rect, screen_to_page_anchor, is_background_kind,
 )
+from .library import (
+    reorder_sort_index, fallback_title, within_soft_delete,
+    should_generate_thumbnail, is_drag_sort,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -400,6 +404,22 @@ def _run():
             elif alg == "insert.is_background_kind":
                 for pc in c["cases"]:
                     assert is_background_kind(pc["kind"]) == pc["expected"], f"kind={pc['kind']}"
+            elif alg == "library.reorder":
+                for pc in c["cases"]:
+                    got = reorder_sort_index(pc["ordered_ids"])
+                    assert got == pc["expected"], f"重排 {pc['ordered_ids']} 期望 {pc['expected']} 实际 {got}"
+            elif alg == "library.fallback_title":
+                for pc in c["cases"]:
+                    assert fallback_title(pc["title"]) == pc["expected"], f"title={pc['title']!r}"
+            elif alg == "library.soft_delete":
+                for pc in c["cases"]:
+                    assert within_soft_delete(pc["days"]) == pc["expected"], f"days={pc['days']}"
+            elif alg == "library.thumbnail":
+                for pc in c["cases"]:
+                    assert should_generate_thumbnail(pc["elapsed_ms"]) == pc["expected"], f"elapsed={pc['elapsed_ms']}"
+            elif alg == "library.drag":
+                for pc in c["cases"]:
+                    assert is_drag_sort(pc["long_press_ms"]) == pc["expected"], f"long_press={pc['long_press_ms']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

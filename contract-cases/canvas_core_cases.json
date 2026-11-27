@@ -1625,6 +1625,121 @@
           "expected": false
         }
       ]
+    },
+    {
+      "id": "library-reorder-001",
+      "name": "拖动排序重算 sortIndex：完整顺序 0,1,2,...",
+      "algorithm": "library.reorder",
+      "cases": [
+        {
+          "ordered_ids": [
+            "a",
+            "b",
+            "c"
+          ],
+          "expected": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "ordered_ids": [
+            "c",
+            "a",
+            "b"
+          ],
+          "expected": [
+            0,
+            1,
+            2
+          ]
+        },
+        {
+          "ordered_ids": [],
+          "expected": []
+        }
+      ]
+    },
+    {
+      "id": "library-fallback-title-001",
+      "name": "空标题回落「未命名笔记本」",
+      "algorithm": "library.fallback_title",
+      "cases": [
+        {
+          "title": "",
+          "expected": "未命名笔记本"
+        },
+        {
+          "title": "   ",
+          "expected": "未命名笔记本"
+        },
+        {
+          "title": "数学笔记",
+          "expected": "数学笔记"
+        }
+      ]
+    },
+    {
+      "id": "library-soft-delete-001",
+      "name": "软删除窗口：30 天内可恢复",
+      "algorithm": "library.soft_delete",
+      "cases": [
+        {
+          "days": 0.0,
+          "expected": true
+        },
+        {
+          "days": 15.0,
+          "expected": true
+        },
+        {
+          "days": 30.0,
+          "expected": true
+        },
+        {
+          "days": 31.0,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "library-thumbnail-001",
+      "name": "缩略图防抖：内容变更后 2s 才生成",
+      "algorithm": "library.thumbnail",
+      "cases": [
+        {
+          "elapsed_ms": 1000.0,
+          "expected": false
+        },
+        {
+          "elapsed_ms": 2000.0,
+          "expected": true
+        },
+        {
+          "elapsed_ms": 5000.0,
+          "expected": true
+        }
+      ]
+    },
+    {
+      "id": "library-drag-001",
+      "name": "拖动排序触发：长按 300ms 进入拖动态",
+      "algorithm": "library.drag",
+      "cases": [
+        {
+          "long_press_ms": 200.0,
+          "expected": false
+        },
+        {
+          "long_press_ms": 300.0,
+          "expected": true
+        },
+        {
+          "long_press_ms": 1000.0,
+          "expected": true
+        }
+      ]
     }
   ]
 }

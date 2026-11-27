@@ -887,6 +887,79 @@ class CanvasCoreConsistencyTest {
         }
     }
 
+    @Test
+    fun libraryReorderConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "library.reorder") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val ids = (0 until sc.getJSONArray("ordered_ids").length()).map { sc.getJSONArray("ordered_ids").getString(it) }
+                val got = Library.reorderSortIndex(ids)
+                val exp = (0 until sc.getJSONArray("expected").length()).map { sc.getJSONArray("expected").getInt(it) }
+                assertEquals("重排 ${ids}", exp, got)
+            }
+        }
+    }
+
+    @Test
+    fun libraryFallbackTitleConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "library.fallback_title") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("title ${sc.getString("title")}", sc.getString("expected"), Library.fallbackTitle(sc.getString("title")))
+            }
+        }
+    }
+
+    @Test
+    fun librarySoftDeleteConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "library.soft_delete") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("days ${sc.getDouble("days")}", sc.getBoolean("expected"), Library.withinSoftDelete(sc.getDouble("days")))
+            }
+        }
+    }
+
+    @Test
+    fun libraryThumbnailConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "library.thumbnail") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("elapsed ${sc.getDouble("elapsed_ms")}", sc.getBoolean("expected"), Library.shouldGenerateThumbnail(sc.getDouble("elapsed_ms")))
+            }
+        }
+    }
+
+    @Test
+    fun libraryDragConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "library.drag") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("long_press ${sc.getDouble("long_press_ms")}", sc.getBoolean("expected"), Library.isDragSort(sc.getDouble("long_press_ms")))
+            }
+        }
+    }
+
     private fun strArray(arr: JSONArray): List<String> =
         (0 until arr.length()).map { arr.getString(it) }
 }
