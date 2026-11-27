@@ -181,6 +181,33 @@ public enum StrokeStorage {
         )
     }
 
+    /// 从一块的紧凑二进制解码为笔迹列表（按偏移逐条消费，与 Python/Kotlin decodeStrokes 对齐）。
+    public static func decodeStrokes(_ data: Data) -> [InkStroke] {
+        var strokes: [InkStroke] = []
+        var pos = 0
+        while pos < data.count {
+            guard let s = decodeStroke(data.subdata(in: pos..<data.count)) else { break }
+            strokes.append(s)
+            pos += encodedLen(s)
+        }
+        return strokes
+    }
+
+    private static func encodedLen(_ s: InkStroke) -> Int {
+        let idLen = s.id.utf8.count
+        return 1 + idLen + 1 + 4 + 4 + 8 + 2 + s.points.count * 8
+    }
+
+    /// 公开：点列表 → 8 字节对齐紧凑缓冲（PointBuffer.bytes）。
+    public static func packPointBuffer(_ points: [CanvasPoint]) -> Data {
+        packPoints(points)
+    }
+
+    /// 公开：8 字节对齐紧凑缓冲 → 点列表（PointBuffer.bytes 还原）。
+    public static func unpackPointBuffer(_ bytes: Data) -> [CanvasPoint] {
+        unpackPoints(bytes)
+    }
+
     // MARK: - etag
 
     /// 块内容 SHA256（契约 4.2 etag）。

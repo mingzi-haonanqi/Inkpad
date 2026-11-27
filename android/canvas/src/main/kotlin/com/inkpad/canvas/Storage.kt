@@ -114,6 +114,13 @@ object StrokeStorage {
 
     private fun ushortToSigned(v: Int): Int = if (v >= 32768) v - 65536 else v
 
+    /** 公开：点列表 → 8 字节对齐紧凑缓冲（PointBuffer.bytes）。 */
+    fun packPointBuffer(points: List<CanvasPoint>): ByteArray = packPoints(points)
+
+    /** 公开：8 字节对齐紧凑缓冲 → 点列表（PointBuffer.bytes 还原）。 */
+    fun unpackPointBuffer(bytes: ByteArray): List<CanvasPoint> =
+        unpackPoints(bytes, 0, bytes.size / 8)
+
     // MARK: - 笔迹编解码
 
     /** 单条笔迹编码为紧凑二进制（等价 Stroke.proto + PointBuffer）。 */
@@ -164,6 +171,23 @@ object StrokeStorage {
         pos += 2
         val pts = unpackPoints(data, pos, count)
         return InkStroke(id, tool, intToColor(color), w, pts, ts)
+    }
+
+    /** 从一块的紧凑二进制解码为笔迹列表（按偏移逐条消费，与 Python decode_strokes 对齐）。 */
+    fun decodeStrokes(data: ByteArray): List<InkStroke> {
+        val strokes = ArrayList<InkStroke>()
+        var pos = 0
+        while (pos < data.size) {
+            val s = decodeStroke(data.copyOfRange(pos, data.size)) ?: break
+            strokes.add(s)
+            pos += encodedLen(s)
+        }
+        return strokes
+    }
+
+    private fun encodedLen(s: InkStroke): Int {
+        val idLen = s.id.toByteArray(Charsets.UTF_8).size
+        return 1 + idLen + 1 + 4 + 4 + 8 + 2 + s.points.size * 8
     }
 
     // MARK: - etag

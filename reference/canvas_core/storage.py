@@ -247,6 +247,32 @@ def deserialize_chunks(page_id: str, data: bytes) -> List[StrokeChunk]:
     return chunks
 
 
+def decode_strokes(data: bytes) -> List[Stroke]:
+    """从一块的紧凑二进制解码为笔迹列表（按偏移逐条消费）。
+
+    块内每条笔迹是自描述前缀（id_len 开头），无显式条数，故顺序解到
+    字节耗尽为止。与 chunk_strokes 的 b"".join(encode_stroke(...)) 布局
+    严格互逆，供存储层解压后还原。
+    """
+    strokes: List[Stroke] = []
+    pos = 0
+    n = len(data)
+    while pos < n:
+        s = decode_stroke(data[pos:])
+        if s is None:
+            raise ValueError(f"笔迹解码失败（offset={pos}）")
+        strokes.append(s)
+        pos += _stroke_encoded_len(s)
+    return strokes
+
+
+def _stroke_encoded_len(s: Stroke) -> int:
+    """单条笔迹编码后的字节长度（与 encode_stroke 布局一致）。"""
+    id_len = len(s.id.encode("utf-8"))
+    # id_len(1) + id + tool(1) + color(4) + width(4) + ts(8) + count(2) + points(8*n)
+    return 1 + id_len + 1 + 4 + 4 + 8 + 2 + len(s.points) * 8
+
+
 def verify_etag(chunk: StrokeChunk) -> bool:
     """校验块内容未被篡改（还原校验步骤 3 的块级版本）。"""
     return chunk.etag == sha256_hex(chunk.data)
