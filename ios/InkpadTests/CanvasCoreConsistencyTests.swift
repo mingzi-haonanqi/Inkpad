@@ -200,4 +200,203 @@ final class CanvasCoreConsistencyTests: XCTestCase {
             XCTAssertEqual(m.heightPoints, Int32(e["height_points"] as! Int))
         }
     }
+
+    // MARK: - M2-1 笔迹存储
+
+    private func toInkStrokes(_ specs: [[String: Any]]) -> [InkStroke] {
+        specs.map { s in
+            InkStroke(
+                id: s["id"] as! String,
+                tool: StrokeTool(rawValue: s["tool"] as! String)!,
+                color: s["color"] as! String,
+                baseWidthMm: s["base_width_mm"] as! Double,
+                points: toPoints(s["points"] as! [[String: Any]]),
+                createdAt: Int64(s["created_at"] as? Int ?? 0)
+            )
+        }
+    }
+
+    func testStorageChunkCountConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "storage.chunk_count" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                XCTAssertEqual(StrokeStorage.chunkCount(strokeCount: sc["stroke_count"] as! Int),
+                               sc["expected"] as! Int)
+            }
+        }
+    }
+
+    func testStorageTransferChunkCountConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "storage.transfer_chunk_count" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                XCTAssertEqual(StrokeStorage.transferChunkCount(strokeCount: sc["stroke_count"] as! Int),
+                               sc["expected"] as! Int)
+            }
+        }
+    }
+
+    func testStorageEtagAnchorConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "storage.etag_anchor" {
+            let strokes = toInkStrokes(c["strokes"] as! [[String: Any]])
+            var data = Data()
+            for s in strokes { data.append(StrokeStorage.encodeStroke(s)) }
+            XCTAssertEqual(StrokeStorage.sha256Hex(data), c["expected_etag"] as! String)
+        }
+    }
+
+    func testStorageBaseEtagConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "storage.base_etag" {
+            let etags = c["etags"] as! [String]
+            XCTAssertEqual(StrokeStorage.baseEtag(etags), c["expected"] as! String)
+        }
+    }
+
+    // MARK: - M2-2 备份包
+
+    private func policyOf(_ name: String) -> BackupPackage.ConflictPolicy {
+        switch name {
+        case "keepBoth": return .keepBoth
+        case "preferIncoming": return .preferIncoming
+        case "preferLocal": return .preferLocal
+        default: return .keepBoth
+        }
+    }
+
+    func testBackupDecisionConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "backup.decide_restore" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let d = BackupPackage.decideRestore(
+                    localBaseEtag: sc["local_etag"] as! String,
+                    incomingBaseEtag: sc["incoming_etag"] as! String,
+                    policy: policyOf(sc["policy"] as! String))
+                XCTAssertEqual(d.action, sc["expected_action"] as! String)
+                XCTAssertEqual(d.titleSuffix, sc["expected_suffix"] as! String)
+            }
+        }
+    }
+
+    func testBackupFormatVersionConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "backup.check_format_version" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let r = BackupPackage.checkFormatVersion(sc["incoming"] as! Int, supported: sc["supported"] as! Int)
+                XCTAssertEqual(r.ok, sc["expected_ok"] as! Bool)
+            }
+        }
+    }
+
+    func testBackupSha256Consistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "backup.check_sha256" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let r = BackupPackage.checkSha256(sc["actual"] as! String, expected: sc["expected"] as! String)
+                XCTAssertEqual(r.ok, sc["expected_ok"] as! Bool)
+            }
+        }
+    }
+
+    func testBackupContentCountConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "backup.check_content_count" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let r = BackupPackage.checkContentCount(manifestPages: sc["mp"] as! Int, actualPages: sc["ap"] as! Int,
+                                                        manifestChunks: sc["mc"] as! Int, actualChunks: sc["ac"] as! Int)
+                XCTAssertEqual(r.ok, sc["expected_ok"] as! Bool)
+            }
+        }
+    }
+
+    func testBackupSpaceConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "backup.check_space" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let r = BackupPackage.checkSpace(estimatedBytes: sc["estimated"] as! Int64,
+                                                 availableBytes: sc["available"] as! Int64)
+                XCTAssertEqual(r.ok, sc["expected_ok"] as! Bool)
+            }
+        }
+    }
+
+    // MARK: - M2-3 检索
+
+    func testSearchRecognizedScoreConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "search.recognized_score" {
+            let sub = c["cases"] as! [[String: Any]]
+            let hi = SearchCore.recognizedScore(bm25: sub[0]["bm25"] as! Double, confidence: sub[0]["confidence"] as! Double)
+            let lo = SearchCore.recognizedScore(bm25: sub[1]["bm25"] as! Double, confidence: sub[1]["confidence"] as! Double)
+            XCTAssertGreaterThan(hi, lo)
+        }
+    }
+
+    func testSearchThresholdConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "search.below_threshold" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                XCTAssertEqual(SearchCore.belowThreshold(sc["confidence"] as! Double), sc["expected"] as! Bool)
+            }
+        }
+    }
+
+    func testSearchLowConfConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "search.is_low_confidence" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                XCTAssertEqual(SearchCore.isLowConfidence(sc["confidence"] as! Double), sc["expected"] as! Bool)
+            }
+        }
+    }
+
+    // MARK: - M2-4 导出
+
+    func testExportMmToPointsConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "export.mm_to_points" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                XCTAssertEqual(ExportCore.mmToPoints(sc["mm"] as! Double), sc["expected"] as! Double, accuracy: 1e-9)
+            }
+        }
+    }
+
+    func testExportPixelSizeConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "export.pixel_size" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let (w, h) = ExportCore.exportPixelSize(widthMm: sc["width_mm"] as! Double,
+                                                        heightMm: sc["height_mm"] as! Double,
+                                                        dpi: sc["dpi"] as! Double)
+                XCTAssertEqual(w, sc["expected_w"] as! Int)
+                XCTAssertEqual(h, sc["expected_h"] as! Int)
+            }
+        }
+    }
+
+    func testExportShareSizeConsistency() {
+        let cases = loadCases()
+        for c in cases where (c["algorithm"] as? String) == "export.share_size" {
+            let sub = c["cases"] as! [[String: Any]]
+            for sc in sub {
+                let (w, h) = ExportCore.sharePixelSize(screenW: sc["screen_w"] as! Int,
+                                                       screenH: sc["screen_h"] as! Int,
+                                                       scale: sc["scale"] as! Double)
+                XCTAssertEqual(w, sc["expected_w"] as! Int)
+                XCTAssertEqual(h, sc["expected_h"] as! Int)
+            }
+        }
+    }
 }

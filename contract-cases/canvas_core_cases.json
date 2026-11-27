@@ -1740,6 +1740,432 @@
           "expected": true
         }
       ]
+    },
+    {
+      "id": "storage-chunk-count-001",
+      "name": "存储分块数：ceil(strokeCount/32)",
+      "algorithm": "storage.chunk_count",
+      "cases": [
+        {
+          "stroke_count": 0,
+          "expected": 0
+        },
+        {
+          "stroke_count": 1,
+          "expected": 1
+        },
+        {
+          "stroke_count": 32,
+          "expected": 1
+        },
+        {
+          "stroke_count": 33,
+          "expected": 2
+        },
+        {
+          "stroke_count": 100,
+          "expected": 4
+        },
+        {
+          "stroke_count": 2000,
+          "expected": 63
+        }
+      ]
+    },
+    {
+      "id": "storage-transfer-chunk-001",
+      "name": "传输块数：ceil(strokeCount/512)",
+      "algorithm": "storage.transfer_chunk_count",
+      "cases": [
+        {
+          "stroke_count": 0,
+          "expected": 0
+        },
+        {
+          "stroke_count": 1,
+          "expected": 1
+        },
+        {
+          "stroke_count": 512,
+          "expected": 1
+        },
+        {
+          "stroke_count": 513,
+          "expected": 2
+        },
+        {
+          "stroke_count": 3000,
+          "expected": 6
+        }
+      ]
+    },
+    {
+      "id": "storage-etag-anchor-001",
+      "name": "笔迹编码 etag 确定性锚点（三端一致）",
+      "algorithm": "storage.etag_anchor",
+      "strokes": [
+        {
+          "id": "s1",
+          "tool": "pen",
+          "color": "#000000FF",
+          "base_width_mm": 1.0,
+          "created_at": 0,
+          "points": [
+            {
+              "x": 100,
+              "y": 200,
+              "pressure": 255,
+              "dt_ms": 8
+            },
+            {
+              "x": 101,
+              "y": 201,
+              "pressure": 128,
+              "dt_ms": 9
+            }
+          ]
+        }
+      ],
+      "expected_etag": "003d48b670a176100f9f68140335d3c6791314b521849124b7715d2fc47cf631"
+    },
+    {
+      "id": "storage-etag-anchor-002",
+      "name": "分块 etag 确定性锚点（3 笔铅笔）",
+      "algorithm": "storage.etag_anchor",
+      "strokes": [
+        {
+          "id": "s0",
+          "tool": "pencil",
+          "color": "#FF0000FF",
+          "base_width_mm": 1.8,
+          "created_at": 0,
+          "points": [
+            {
+              "x": 0,
+              "y": 0,
+              "pressure": 200,
+              "dt_ms": 8
+            },
+            {
+              "x": 1,
+              "y": 2,
+              "pressure": 100,
+              "dt_ms": 8
+            }
+          ]
+        },
+        {
+          "id": "s1",
+          "tool": "pencil",
+          "color": "#FF0000FF",
+          "base_width_mm": 1.8,
+          "created_at": 0,
+          "points": [
+            {
+              "x": 10,
+              "y": 20,
+              "pressure": 200,
+              "dt_ms": 8
+            },
+            {
+              "x": 11,
+              "y": 22,
+              "pressure": 100,
+              "dt_ms": 8
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "tool": "pencil",
+          "color": "#FF0000FF",
+          "base_width_mm": 1.8,
+          "created_at": 0,
+          "points": [
+            {
+              "x": 20,
+              "y": 40,
+              "pressure": 200,
+              "dt_ms": 8
+            },
+            {
+              "x": 21,
+              "y": 42,
+              "pressure": 100,
+              "dt_ms": 8
+            }
+          ]
+        }
+      ],
+      "expected_etag": "e00eb3e1e1b08edde34a0dd8928e32feb3405e4af172ab11c5074898d4b3a526"
+    },
+    {
+      "id": "storage-base-etag-001",
+      "name": "库版本指纹：与块 etag 顺序无关",
+      "algorithm": "storage.base_etag",
+      "etags": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      ],
+      "expected": "b20dd8bdd812e18599a5f4b49437265f5ef51619181f1b0f6f57775bf1fbae60"
+    },
+    {
+      "id": "backup-decision-001",
+      "name": "同名笔记本还原落地规则",
+      "algorithm": "backup.decide_restore",
+      "cases": [
+        {
+          "local_etag": "abc",
+          "incoming_etag": "abc",
+          "policy": "keepBoth",
+          "expected_action": "duplicate",
+          "expected_suffix": ""
+        },
+        {
+          "local_etag": "abc",
+          "incoming_etag": "def",
+          "policy": "keepBoth",
+          "expected_action": "keep_both",
+          "expected_suffix": " (备份)"
+        },
+        {
+          "local_etag": "abc",
+          "incoming_etag": "def",
+          "policy": "preferIncoming",
+          "expected_action": "replace",
+          "expected_suffix": ""
+        },
+        {
+          "local_etag": "abc",
+          "incoming_etag": "def",
+          "policy": "preferLocal",
+          "expected_action": "skip",
+          "expected_suffix": ""
+        }
+      ]
+    },
+    {
+      "id": "backup-format-version-001",
+      "name": "format_version 校验：超上限 schemaTooNew",
+      "algorithm": "backup.check_format_version",
+      "cases": [
+        {
+          "incoming": 1,
+          "supported": 1,
+          "expected_ok": true
+        },
+        {
+          "incoming": 2,
+          "supported": 1,
+          "expected_ok": false,
+          "expected_error": "schemaTooNew"
+        },
+        {
+          "incoming": 0,
+          "supported": 1,
+          "expected_ok": true
+        }
+      ]
+    },
+    {
+      "id": "backup-sha256-001",
+      "name": "文件 sha256 校验",
+      "algorithm": "backup.check_sha256",
+      "cases": [
+        {
+          "actual": "abc",
+          "expected": "abc",
+          "expected_ok": true
+        },
+        {
+          "actual": "abc",
+          "expected": "def",
+          "expected_ok": false,
+          "expected_error": "corrupted"
+        }
+      ]
+    },
+    {
+      "id": "backup-content-count-001",
+      "name": "页数/块数一致性校验",
+      "algorithm": "backup.check_content_count",
+      "cases": [
+        {
+          "mp": 42,
+          "ap": 42,
+          "mc": 100,
+          "ac": 100,
+          "expected_ok": true
+        },
+        {
+          "mp": 42,
+          "ap": 41,
+          "mc": 100,
+          "ac": 100,
+          "expected_ok": false
+        },
+        {
+          "mp": 42,
+          "ap": 42,
+          "mc": 100,
+          "ac": 99,
+          "expected_ok": false
+        }
+      ]
+    },
+    {
+      "id": "backup-space-001",
+      "name": "空间校验：预估体积 ×2",
+      "algorithm": "backup.check_space",
+      "cases": [
+        {
+          "estimated": 1000,
+          "available": 3000,
+          "expected_ok": true
+        },
+        {
+          "estimated": 1000,
+          "available": 2000,
+          "expected_ok": true
+        },
+        {
+          "estimated": 1000,
+          "available": 1999,
+          "expected_ok": false
+        }
+      ]
+    },
+    {
+      "id": "search-recognized-score-001",
+      "name": "识别命中评分：低置信降权",
+      "algorithm": "search.recognized_score",
+      "cases": [
+        {
+          "bm25": -10.0,
+          "confidence": 0.8,
+          "expected": null
+        },
+        {
+          "bm25": -10.0,
+          "confidence": 0.5,
+          "expected": null
+        }
+      ],
+      "expected_relation": "high_confidence_score_greater"
+    },
+    {
+      "id": "search-threshold-001",
+      "name": "置信度门槛：<0.40 不返回",
+      "algorithm": "search.below_threshold",
+      "cases": [
+        {
+          "confidence": 0.39,
+          "expected": true
+        },
+        {
+          "confidence": 0.4,
+          "expected": false
+        },
+        {
+          "confidence": 0.55,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "search-low-conf-001",
+      "name": "低置信判定：<0.55",
+      "algorithm": "search.is_low_confidence",
+      "cases": [
+        {
+          "confidence": 0.5,
+          "expected": true
+        },
+        {
+          "confidence": 0.55,
+          "expected": false
+        },
+        {
+          "confidence": 0.6,
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "export-mm-to-points-001",
+      "name": "毫米→点：25.4mm=72pt",
+      "algorithm": "export.mm_to_points",
+      "cases": [
+        {
+          "mm": 25.4,
+          "expected": 72.0
+        },
+        {
+          "mm": 210.0,
+          "expected": 595.2755905511812
+        },
+        {
+          "mm": 0.0,
+          "expected": 0.0
+        }
+      ]
+    },
+    {
+      "id": "export-pixel-size-001",
+      "name": "页面导出像素：A4@300dpi=2480×3508",
+      "algorithm": "export.pixel_size",
+      "cases": [
+        {
+          "width_mm": 210.0,
+          "height_mm": 297.0,
+          "dpi": 300.0,
+          "expected_w": 2480,
+          "expected_h": 3508
+        },
+        {
+          "width_mm": 148.0,
+          "height_mm": 210.0,
+          "dpi": 300.0,
+          "expected_w": 1748,
+          "expected_h": 2480
+        },
+        {
+          "width_mm": 25.4,
+          "height_mm": 25.4,
+          "dpi": 72.0,
+          "expected_w": 72,
+          "expected_h": 72
+        }
+      ]
+    },
+    {
+      "id": "export-share-size-001",
+      "name": "分享图 2x 倍率",
+      "algorithm": "export.share_size",
+      "cases": [
+        {
+          "screen_w": 100,
+          "screen_h": 200,
+          "scale": 2.0,
+          "expected_w": 200,
+          "expected_h": 400
+        },
+        {
+          "screen_w": 390,
+          "screen_h": 844,
+          "scale": 2.0,
+          "expected_w": 780,
+          "expected_h": 1688
+        },
+        {
+          "screen_w": 100,
+          "screen_h": 100,
+          "scale": 1.0,
+          "expected_w": 100,
+          "expected_h": 100
+        }
+      ]
     }
   ]
 }

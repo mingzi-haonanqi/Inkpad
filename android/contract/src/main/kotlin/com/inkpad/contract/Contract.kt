@@ -300,3 +300,101 @@ enum class ConflictReason {
     DUPLICATE_IMPORT,
     SCHEMA_TOO_NEW,
 }
+
+// MARK: - 备份（契约 5.1 BackupService）
+
+/** 备份范围（契约 5.1 BackupScope）。 */
+enum class BackupScope { NOTEBOOK, LIBRARY }
+
+/** 冲突策略（契约 3.2 ConflictPolicy）。 */
+enum class ConflictPolicy { KEEP_BOTH, PREFER_INCOMING, PREFER_LOCAL }
+
+/** 备份信息（契约 3.1 BackupInfoDTO）。 */
+data class BackupInfoDTO(
+    val packageId: String,
+    val path: String,
+    val sizeBytes: Long,
+    val pageCount: Int,
+    val createdAt: Long,
+    val appSchemaVersion: Int,
+)
+
+/** 备份预览（契约 3.1 BackupPreviewDTO）。 */
+data class BackupPreviewDTO(
+    val packageId: String,
+    val pageCount: Int,
+    val conflicts: List<ImportConflictDTO>,
+    val schemaCompatible: Boolean,
+    val warnings: List<String>,
+)
+
+/** 导入冲突（契约 3.1 ImportConflictDTO）。 */
+data class ImportConflictDTO(
+    val pageId: String,
+    val pageTitle: String,
+    val localUpdatedAt: Long,
+    val incomingUpdatedAt: Long,
+    val resolution: String,     // keepBoth / keepLocal / keepIncoming
+)
+
+/** 还原报告（契约 3.1 ImportReportDTO）。 */
+data class ImportReportDTO(
+    val restored: Int,
+    val skipped: Int,
+    val conflicts: List<ImportConflictDTO>,
+    val warnings: List<String>,
+    val elapsedMs: Long,
+)
+
+/** 备份服务契约（契约 5.1）。两阶段：inspectBackup → restoreBackup。 */
+interface BackupService {
+    suspend fun createBackup(scope: BackupScope, destinationUrl: String): BackupInfoDTO
+    suspend fun inspectBackup(url: String): BackupPreviewDTO
+    suspend fun restoreBackup(url: String, policy: ConflictPolicy): ImportReportDTO
+}
+
+// MARK: - 检索（契约 4.3 SearchRepository）
+
+/** 检索命中（契约 3.1 SearchHitDTO）。 */
+data class SearchHitDTO(
+    val pageId: String,
+    val notebookId: String,
+    val notebookTitle: String,
+    val pageTitle: String,
+    val kind: String,           // metadata / recognized
+    val snippet: String? = null,
+    val rect: RectI? = null,
+    val score: Double = 0.0,
+    val thumbUrl: String? = null,
+)
+
+/** 检索仓储契约（契约 4.3）。双通道合并，元数据优先。 */
+interface SearchRepository {
+    suspend fun search(query: String, scope: String, filters: Map<String, String>): PageOf<SearchHitDTO>
+    suspend fun emptyState(): EmptyStateDTO
+}
+
+/** 空态替代入口所需数据（契约 4.3 emptyState）。 */
+data class EmptyStateDTO(
+    val recentPages: List<PageMetaDTO>,
+    val tags: List<String>,
+)
+
+// MARK: - 存储（契约 5.4 StorageService）
+
+/** 存储占用（契约 3.1 StorageUsageDTO）。 */
+data class StorageUsageDTO(
+    val strokesBytes: Long,
+    val backgroundBytes: Long,
+    val indexBytes: Long,
+    val snapshotBytes: Long,
+    val cacheBytes: Long,
+    val availableBytes: Long,
+)
+
+/** 存储服务契约（契约 5.4）。 */
+interface StorageService {
+    suspend fun usage(): StorageUsageDTO
+    suspend fun purgeDeleted(): Int
+    suspend fun clearCache(scope: String): Int
+}

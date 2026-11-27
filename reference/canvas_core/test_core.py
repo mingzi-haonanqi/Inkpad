@@ -49,6 +49,22 @@ from .library import (
     reorder_sort_index, fallback_title, within_soft_delete,
     should_generate_thumbnail, is_drag_sort,
 )
+from .storage import (
+    chunk_count as storage_chunk_count,
+    transfer_chunk_count as storage_transfer_chunk_count,
+    base_etag as storage_base_etag,
+    encode_stroke, decode_stroke, sha256_hex, chunk_strokes,
+)
+from .backup import (
+    decide_restore, ConflictPolicy, check_format_version, check_sha256,
+    check_content_count, check_space,
+)
+from .search import (
+    recognized_score, below_threshold, is_low_confidence,
+)
+from .export import (
+    mm_to_points, export_pixel_size, share_pixel_size,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -75,6 +91,24 @@ def _strokes(specs):
             color="#000000FF",
             base_width_mm=s["base_width_mm"],
             points=pts,
+        )
+        strokes.append(st)
+    return strokes
+
+
+def _strokes_from_storage(specs):
+    """从 storage 用例 JSON 构造 Stroke 列表（保留 tool/color/created_at）。"""
+    from .stroke import Stroke as _Stroke
+    strokes = []
+    for s in specs:
+        pts = _pts(s["points"])
+        st = _Stroke(
+            id=s["id"],
+            tool=s["tool"],
+            color=s["color"],
+            base_width_mm=s["base_width_mm"],
+            points=pts,
+            created_at=s.get("created_at", 0),
         )
         strokes.append(st)
     return strokes
@@ -420,6 +454,76 @@ def _run():
             elif alg == "library.drag":
                 for pc in c["cases"]:
                     assert is_drag_sort(pc["long_press_ms"]) == pc["expected"], f"long_press={pc['long_press_ms']}"
+            elif alg == "storage.chunk_count":
+                for pc in c["cases"]:
+                    got = storage_chunk_count(pc["stroke_count"])
+                    assert got == pc["expected"], f"stroke_count={pc['stroke_count']} 期望 {pc['expected']} 实际 {got}"
+            elif alg == "storage.transfer_chunk_count":
+                for pc in c["cases"]:
+                    got = storage_transfer_chunk_count(pc["stroke_count"])
+                    assert got == pc["expected"], f"stroke_count={pc['stroke_count']} 期望 {pc['expected']} 实际 {got}"
+            elif alg == "storage.base_etag":
+                got = storage_base_etag(c["etags"])
+                assert got == c["expected"], f"base_etag={got} 期望 {c['expected']}"
+            elif alg == "storage.etag_anchor":
+                strokes = _strokes_from_storage(c["strokes"])
+                data = b"".join(encode_stroke(s) for s in strokes)
+                got = sha256_hex(data)
+                assert got == c["expected_etag"], f"etag={got} 期望 {c['expected_etag']}"
+                # 往返一致性：编码后再解码应还原笔迹
+                for s in strokes:
+                    rt = decode_stroke(encode_stroke(s))
+                    assert rt.id == s.id and rt.points == s.points, f"笔迹 {s.id} 往返不一致"
+            elif alg == "backup.decide_restore":
+                for pc in c["cases"]:
+                    d = decide_restore(pc["local_etag"], pc["incoming_etag"],
+                                       ConflictPolicy(pc["policy"]))
+                    assert d.action == pc["expected_action"], f"action={d.action} 期望 {pc['expected_action']}"
+                    assert d.title_suffix == pc["expected_suffix"], f"suffix={d.title_suffix}"
+            elif alg == "backup.check_format_version":
+                for pc in c["cases"]:
+                    r = check_format_version(pc["incoming"], pc["supported"])
+                    assert r.ok == pc["expected_ok"], f"incoming={pc['incoming']} ok={r.ok}"
+                    if not pc["expected_ok"]:
+                        assert r.error == pc["expected_error"], f"error={r.error}"
+            elif alg == "backup.check_sha256":
+                for pc in c["cases"]:
+                    r = check_sha256(pc["actual"], pc["expected"])
+                    assert r.ok == pc["expected_ok"], f"actual={pc['actual']} ok={r.ok}"
+                    if not pc["expected_ok"]:
+                        assert r.error == pc["expected_error"], f"error={r.error}"
+            elif alg == "backup.check_content_count":
+                for pc in c["cases"]:
+                    r = check_content_count(pc["mp"], pc["ap"], pc["mc"], pc["ac"])
+                    assert r.ok == pc["expected_ok"], f"ok={r.ok} 期望 {pc['expected_ok']}"
+            elif alg == "backup.check_space":
+                for pc in c["cases"]:
+                    r = check_space(pc["estimated"], pc["available"])
+                    assert r.ok == pc["expected_ok"], f"ok={r.ok} 期望 {pc['expected_ok']}"
+            elif alg == "search.recognized_score":
+                hi = recognized_score(c["cases"][0]["bm25"], c["cases"][0]["confidence"])
+                lo = recognized_score(c["cases"][1]["bm25"], c["cases"][1]["confidence"])
+                assert hi > lo, "高置信度评分应大于低置信度"
+            elif alg == "search.below_threshold":
+                for pc in c["cases"]:
+                    assert below_threshold(pc["confidence"]) == pc["expected"], f"conf={pc['confidence']}"
+            elif alg == "search.is_low_confidence":
+                for pc in c["cases"]:
+                    assert is_low_confidence(pc["confidence"]) == pc["expected"], f"conf={pc['confidence']}"
+            elif alg == "export.mm_to_points":
+                for pc in c["cases"]:
+                    got = mm_to_points(pc["mm"])
+                    assert abs(got - pc["expected"]) < 1e-9, f"mm={pc['mm']} got={got}"
+            elif alg == "export.pixel_size":
+                for pc in c["cases"]:
+                    w, h = export_pixel_size(pc["width_mm"], pc["height_mm"], pc["dpi"])
+                    assert w == pc["expected_w"], f"宽 {w} 期望 {pc['expected_w']}"
+                    assert h == pc["expected_h"], f"高 {h} 期望 {pc['expected_h']}"
+            elif alg == "export.share_size":
+                for pc in c["cases"]:
+                    w, h = share_pixel_size(pc["screen_w"], pc["screen_h"], pc["scale"])
+                    assert w == pc["expected_w"], f"宽 {w} 期望 {pc['expected_w']}"
+                    assert h == pc["expected_h"], f"高 {h} 期望 {pc['expected_h']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

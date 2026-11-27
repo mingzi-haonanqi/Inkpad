@@ -429,3 +429,165 @@ public enum ConflictReason: String, Sendable, Equatable {
     case duplicateImport
     case schemaTooNew
 }
+
+// MARK: - 备份（契约 5.1 BackupService）
+
+public enum BackupScope: String, Sendable {
+    case notebook
+    case library
+}
+
+public enum ConflictPolicy: String, Sendable, CaseIterable {
+    case keepBoth
+    case preferIncoming
+    case preferLocal
+}
+
+public struct BackupInfoDTO: Equatable, Sendable {
+    public var packageId: String
+    public var path: String
+    public var sizeBytes: Int64
+    public var pageCount: Int
+    public var createdAt: Int64
+    public var appSchemaVersion: Int
+
+    public init(packageId: String, path: String, sizeBytes: Int64,
+                pageCount: Int, createdAt: Int64, appSchemaVersion: Int) {
+        self.packageId = packageId
+        self.path = path
+        self.sizeBytes = sizeBytes
+        self.pageCount = pageCount
+        self.createdAt = createdAt
+        self.appSchemaVersion = appSchemaVersion
+    }
+}
+
+public struct BackupPreviewDTO: Equatable, Sendable {
+    public var packageId: String
+    public var pageCount: Int
+    public var conflicts: [ImportConflictDTO]
+    public var schemaCompatible: Bool
+    public var warnings: [String]
+
+    public init(packageId: String, pageCount: Int, conflicts: [ImportConflictDTO],
+                schemaCompatible: Bool, warnings: [String]) {
+        self.packageId = packageId
+        self.pageCount = pageCount
+        self.conflicts = conflicts
+        self.schemaCompatible = schemaCompatible
+        self.warnings = warnings
+    }
+}
+
+public struct ImportConflictDTO: Equatable, Sendable {
+    public var pageId: String
+    public var pageTitle: String
+    public var localUpdatedAt: Int64
+    public var incomingUpdatedAt: Int64
+    public var resolution: String
+
+    public init(pageId: String, pageTitle: String, localUpdatedAt: Int64,
+                incomingUpdatedAt: Int64, resolution: String) {
+        self.pageId = pageId
+        self.pageTitle = pageTitle
+        self.localUpdatedAt = localUpdatedAt
+        self.incomingUpdatedAt = incomingUpdatedAt
+        self.resolution = resolution
+    }
+}
+
+public struct ImportReportDTO: Equatable, Sendable {
+    public var restored: Int
+    public var skipped: Int
+    public var conflicts: [ImportConflictDTO]
+    public var warnings: [String]
+    public var elapsedMs: Int64
+
+    public init(restored: Int, skipped: Int, conflicts: [ImportConflictDTO],
+                warnings: [String], elapsedMs: Int64) {
+        self.restored = restored
+        self.skipped = skipped
+        self.conflicts = conflicts
+        self.warnings = warnings
+        self.elapsedMs = elapsedMs
+    }
+}
+
+/// 备份服务契约（契约 5.1）。两阶段：inspectBackup → restoreBackup。
+public protocol BackupService: Sendable {
+    func createBackup(scope: BackupScope, destinationUrl: String) async throws -> BackupInfoDTO
+    func inspectBackup(url: String) async throws -> BackupPreviewDTO
+    func restoreBackup(url: String, policy: ConflictPolicy) async throws -> ImportReportDTO
+}
+
+// MARK: - 检索（契约 4.3 SearchRepository）
+
+public struct SearchHitDTO: Equatable, Sendable {
+    public var pageId: String
+    public var notebookId: String
+    public var notebookTitle: String
+    public var pageTitle: String
+    public var kind: String
+    public var snippet: String?
+    public var rect: RectI?
+    public var score: Double
+    public var thumbUrl: String?
+
+    public init(pageId: String, notebookId: String, notebookTitle: String,
+                pageTitle: String, kind: String, snippet: String? = nil,
+                rect: RectI? = nil, score: Double = 0.0, thumbUrl: String? = nil) {
+        self.pageId = pageId
+        self.notebookId = notebookId
+        self.notebookTitle = notebookTitle
+        self.pageTitle = pageTitle
+        self.kind = kind
+        self.snippet = snippet
+        self.rect = rect
+        self.score = score
+        self.thumbUrl = thumbUrl
+    }
+}
+
+public struct EmptyStateDTO: Equatable, Sendable {
+    public var recentPages: [PageMetaDTO]
+    public var tags: [String]
+
+    public init(recentPages: [PageMetaDTO], tags: [String]) {
+        self.recentPages = recentPages
+        self.tags = tags
+    }
+}
+
+/// 检索仓储契约（契约 4.3）。双通道合并，元数据优先。
+public protocol SearchRepository: Sendable {
+    func search(query: String, scope: String, filters: [String: String]) async throws -> PageOf<SearchHitDTO>
+    func emptyState() async throws -> EmptyStateDTO
+}
+
+// MARK: - 存储（契约 5.4 StorageService）
+
+public struct StorageUsageDTO: Equatable, Sendable {
+    public var strokesBytes: Int64
+    public var backgroundBytes: Int64
+    public var indexBytes: Int64
+    public var snapshotBytes: Int64
+    public var cacheBytes: Int64
+    public var availableBytes: Int64
+
+    public init(strokesBytes: Int64, backgroundBytes: Int64, indexBytes: Int64,
+                snapshotBytes: Int64, cacheBytes: Int64, availableBytes: Int64) {
+        self.strokesBytes = strokesBytes
+        self.backgroundBytes = backgroundBytes
+        self.indexBytes = indexBytes
+        self.snapshotBytes = snapshotBytes
+        self.cacheBytes = cacheBytes
+        self.availableBytes = availableBytes
+    }
+}
+
+/// 存储服务契约（契约 5.4）。
+public protocol StorageService: Sendable {
+    func usage() async throws -> StorageUsageDTO
+    func purgeDeleted() async throws -> Int
+    func clearCache(scope: String) async throws -> Int
+}

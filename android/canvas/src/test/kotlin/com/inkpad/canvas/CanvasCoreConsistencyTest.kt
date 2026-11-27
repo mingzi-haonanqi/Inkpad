@@ -960,6 +960,267 @@ class CanvasCoreConsistencyTest {
         }
     }
 
+    // MARK: - M2-1 笔迹存储
+
+    private fun toInkStrokes(specs: JSONArray): List<InkStroke> {
+        return (0 until specs.length()).map { i ->
+            val s = specs.getJSONObject(i)
+            InkStroke(
+                id = s.getString("id"),
+                tool = s.getString("tool"),
+                color = s.getString("color"),
+                baseWidthMm = s.getDouble("base_width_mm"),
+                points = toPoints(s.getJSONArray("points")),
+                createdAt = s.optLong("created_at", 0L),
+            )
+        }
+    }
+
+    @Test
+    fun storageChunkCountConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "storage.chunk_count") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("stroke_count ${sc.getInt("stroke_count")}",
+                    sc.getInt("expected"), StrokeStorage.chunkCount(sc.getInt("stroke_count")))
+            }
+        }
+    }
+
+    @Test
+    fun storageTransferChunkCountConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "storage.transfer_chunk_count") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("stroke_count ${sc.getInt("stroke_count")}",
+                    sc.getInt("expected"), StrokeStorage.transferChunkCount(sc.getInt("stroke_count")))
+            }
+        }
+    }
+
+    @Test
+    fun storageEtagAnchorConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "storage.etag_anchor") continue
+            val strokes = toInkStrokes(c.getJSONArray("strokes"))
+            val data = strokes.map { StrokeStorage.encodeStroke(it) }
+                .fold(java.io.ByteArrayOutputStream()) { acc, b -> acc.write(b); acc }
+                .toByteArray()
+            val got = StrokeStorage.sha256Hex(data)
+            assertEquals("etag 三端一致性", c.getString("expected_etag"), got)
+            // 往返一致性
+            for (s in strokes) {
+                val rt = StrokeStorage.decodeStroke(StrokeStorage.encodeStroke(s))
+                assertNotNull("解码不应为 null", rt)
+                assertEquals("笔迹 ${s.id} id 往返", s.id, rt!!.id)
+                assertEquals("笔迹 ${s.id} 点数往返", s.points.size, rt.points.size)
+            }
+        }
+    }
+
+    @Test
+    fun storageBaseEtagConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "storage.base_etag") continue
+            val etags = (0 until c.getJSONArray("etags").length()).map { c.getJSONArray("etags").getString(it) }
+            assertEquals("base_etag", c.getString("expected"), StrokeStorage.baseEtag(etags))
+        }
+    }
+
+    // MARK: - M2-2 备份包
+
+    private fun policyOf(name: String): BackupPackage.ConflictPolicy = when (name) {
+        "keepBoth" -> BackupPackage.ConflictPolicy.KEEP_BOTH
+        "preferIncoming" -> BackupPackage.ConflictPolicy.PREFER_INCOMING
+        "preferLocal" -> BackupPackage.ConflictPolicy.PREFER_LOCAL
+        else -> throw AssertionError("未知策略 $name")
+    }
+
+    @Test
+    fun backupDecisionConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "backup.decide_restore") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val d = BackupPackage.decideRestore(sc.getString("local_etag"),
+                    sc.getString("incoming_etag"), policyOf(sc.getString("policy")))
+                assertEquals("action ${sc.getString("policy")}", sc.getString("expected_action"), d.action)
+                assertEquals("suffix ${sc.getString("policy")}", sc.getString("expected_suffix"), d.titleSuffix)
+            }
+        }
+    }
+
+    @Test
+    fun backupFormatVersionConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "backup.check_format_version") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = BackupPackage.checkFormatVersion(sc.getInt("incoming"), sc.getInt("supported"))
+                assertEquals("incoming ${sc.getInt("incoming")}", sc.getBoolean("expected_ok"), r.ok)
+                if (!sc.getBoolean("expected_ok")) assertEquals("error", sc.getString("expected_error"), r.error)
+            }
+        }
+    }
+
+    @Test
+    fun backupSha256Consistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "backup.check_sha256") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = BackupPackage.checkSha256(sc.getString("actual"), sc.getString("expected"))
+                assertEquals("actual ${sc.getString("actual")}", sc.getBoolean("expected_ok"), r.ok)
+                if (!sc.getBoolean("expected_ok")) assertEquals("error", sc.getString("expected_error"), r.error)
+            }
+        }
+    }
+
+    @Test
+    fun backupContentCountConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "backup.check_content_count") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = BackupPackage.checkContentCount(sc.getInt("mp"), sc.getInt("ap"), sc.getInt("mc"), sc.getInt("ac"))
+                assertEquals("content count", sc.getBoolean("expected_ok"), r.ok)
+            }
+        }
+    }
+
+    @Test
+    fun backupSpaceConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "backup.check_space") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val r = BackupPackage.checkSpace(sc.getLong("estimated"), sc.getLong("available"))
+                assertEquals("space", sc.getBoolean("expected_ok"), r.ok)
+            }
+        }
+    }
+
+    // MARK: - M2-3 检索
+
+    @Test
+    fun searchRecognizedScoreConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "search.recognized_score") continue
+            val sub = c.getJSONArray("cases")
+            val hi = SearchCore.recognizedScore(sub.getJSONObject(0).getDouble("bm25"), sub.getJSONObject(0).getDouble("confidence"))
+            val lo = SearchCore.recognizedScore(sub.getJSONObject(1).getDouble("bm25"), sub.getJSONObject(1).getDouble("confidence"))
+            assertTrue("高置信度评分应大于低置信度", hi > lo)
+        }
+    }
+
+    @Test
+    fun searchThresholdConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "search.below_threshold") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("conf ${sc.getDouble("confidence")}", sc.getBoolean("expected"),
+                    SearchCore.belowThreshold(sc.getDouble("confidence")))
+            }
+        }
+    }
+
+    @Test
+    fun searchLowConfConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "search.is_low_confidence") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("conf ${sc.getDouble("confidence")}", sc.getBoolean("expected"),
+                    SearchCore.isLowConfidence(sc.getDouble("confidence")))
+            }
+        }
+    }
+
+    // MARK: - M2-4 导出
+
+    @Test
+    fun exportMmToPointsConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "export.mm_to_points") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("mm ${sc.getDouble("mm")}", sc.getDouble("expected"),
+                    ExportCore.mmToPoints(sc.getDouble("mm")), 1e-9)
+            }
+        }
+    }
+
+    @Test
+    fun exportPixelSizeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "export.pixel_size") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val (w, h) = ExportCore.exportPixelSize(sc.getDouble("width_mm"), sc.getDouble("height_mm"), sc.getDouble("dpi"))
+                assertEquals("宽", sc.getInt("expected_w"), w)
+                assertEquals("高", sc.getInt("expected_h"), h)
+            }
+        }
+    }
+
+    @Test
+    fun exportShareSizeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "export.share_size") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val (w, h) = ExportCore.sharePixelSize(sc.getInt("screen_w"), sc.getInt("screen_h"), sc.getDouble("scale"))
+                assertEquals("宽", sc.getInt("expected_w"), w)
+                assertEquals("高", sc.getInt("expected_h"), h)
+            }
+        }
+    }
+
     private fun strArray(arr: JSONArray): List<String> =
         (0 until arr.length()).map { arr.getString(it) }
 }
