@@ -1290,6 +1290,97 @@
           "expected": true
         }
       ]
+    },
+    {
+      "id": "paper-parse-001",
+      "name": "纸张模板解析：已知取值映射正确，未知回落 blank",
+      "algorithm": "paper.parse",
+      "cases": [
+        {
+          "value": "grid",
+          "expected": "GRID"
+        },
+        {
+          "value": "draft",
+          "expected": "DRAFT"
+        },
+        {
+          "value": "lined",
+          "expected": "LINED"
+        },
+        {
+          "value": "dots",
+          "expected": "DOTS"
+        },
+        {
+          "value": "blank",
+          "expected": "BLANK"
+        },
+        {
+          "value": "unknown_xxx",
+          "expected": "BLANK"
+        }
+      ]
+    },
+    {
+      "id": "paper-spec-001",
+      "name": "纸张参数：方格竖线、草稿淡线、点阵标记",
+      "algorithm": "paper.spec",
+      "cases": [
+        {
+          "template": "grid",
+          "expected_draw_vertical": true,
+          "expected_dotted": false,
+          "expected_has_lines": true
+        },
+        {
+          "template": "draft",
+          "expected_draw_vertical": false,
+          "expected_dotted": false,
+          "expected_has_lines": true
+        },
+        {
+          "template": "lined",
+          "expected_draw_vertical": false,
+          "expected_dotted": false,
+          "expected_has_lines": true
+        },
+        {
+          "template": "dots",
+          "expected_draw_vertical": false,
+          "expected_dotted": true,
+          "expected_has_lines": true
+        },
+        {
+          "template": "blank",
+          "expected_draw_vertical": false,
+          "expected_dotted": false,
+          "expected_has_lines": false
+        }
+      ]
+    },
+    {
+      "id": "paper-spacing-001",
+      "name": "纸张间距：方格5mm、直线/草稿8mm、空白0",
+      "algorithm": "paper.spacing",
+      "cases": [
+        {
+          "template": "grid",
+          "expected_spacing": 5.0
+        },
+        {
+          "template": "lined",
+          "expected_spacing": 8.0
+        },
+        {
+          "template": "draft",
+          "expected_spacing": 8.0
+        },
+        {
+          "template": "blank",
+          "expected_spacing": 0.0
+        }
+      ]
     }
   ]
 }

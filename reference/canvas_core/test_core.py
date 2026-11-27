@@ -35,6 +35,9 @@ from .palm import (
     is_palm_area, suspicious_timing,
     PALM_AREA_CM2, PEN_PRECEDE_MS, LONG_PRESS_MS, MIS_CLEAN_WINDOW_MS,
 )
+from .paper import (
+    PaperTemplate, paper_spec, has_lines, is_dotted, is_grid,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -332,6 +335,20 @@ def _run():
                     rej.single_finger_down(pc["down_t_ms"])
                     got = rej.should_clean_mistouches(pc["now_t_ms"])
                     assert got == pc["expected"], f"down={pc['down_t_ms']} now={pc['now_t_ms']} 期望 {pc['expected']}"
+            elif alg == "paper.parse":
+                for pc in c["cases"]:
+                    t = PaperTemplate.parse(pc["value"])
+                    assert t.name == pc["expected"], f"value={pc['value']} 期望 {pc['expected']} 实际 {t.name}"
+            elif alg == "paper.spec":
+                for pc in c["cases"]:
+                    t = PaperTemplate.parse(pc["template"])
+                    assert is_grid(t) == pc["expected_draw_vertical"], f"{pc['template']} 竖线"
+                    assert is_dotted(t) == pc["expected_dotted"], f"{pc['template']} 点阵"
+                    assert has_lines(t) == pc["expected_has_lines"], f"{pc['template']} 有线条"
+            elif alg == "paper.spacing":
+                for pc in c["cases"]:
+                    t = PaperTemplate.parse(pc["template"])
+                    assert abs(paper_spec(t).spacing_mm - pc["expected_spacing"]) < 1e-9, f"{pc['template']} 间距"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

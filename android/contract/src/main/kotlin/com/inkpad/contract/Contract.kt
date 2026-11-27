@@ -66,6 +66,33 @@ data class PageOf<T>(
     val nextCursor: String?,
 )
 
+// MARK: - 纸张模板（契约 3.2 PaperTemplate）
+
+/** 纸张模板（契约 3.2）。 */
+enum class PaperTemplate { BLANK, LINED, GRID, DRAFT, DOTS;
+
+    companion object {
+        /** 从字符串解析，未知取值回落 BLANK（契约 3.2 默认分支）。 */
+        fun parse(value: String): PaperTemplate =
+            entries.firstOrNull { it.name.lowercase() == value.lowercase() } ?: BLANK
+    }
+}
+
+/** 背景资源（契约 3.1 BackgroundDTO）。kind: none/pdf/image。 */
+data class BackgroundDTO(
+    val kind: String,
+    val assetUrl: String? = null,
+    val sourcePageIndex: Int? = null,
+)
+
+/** 页面布局（契约 3.1 PageLayoutDTO）。 */
+data class PageLayoutDTO(
+    val widthMm: Double,
+    val heightMm: Double,
+    val template: PaperTemplate,
+    val background: BackgroundDTO,
+)
+
 // MARK: - 页面元数据 DTO
 
 data class PageMetaDTO(
@@ -73,6 +100,19 @@ data class PageMetaDTO(
     val notebookId: String,
     val title: String,
     val revision: Int,
+    val layout: PageLayoutDTO = PageLayoutDTO(
+        widthMm = 210.0, heightMm = 297.0,
+        template = PaperTemplate.BLANK,
+        background = BackgroundDTO(kind = "none"),
+    ),
+)
+
+/** 页面元数据部分更新（契约 4.2 updatePageMeta）。可空表示不改。 */
+data class PageMetaPatch(
+    val title: String? = null,
+    val star: Boolean? = null,
+    val tags: List<String>? = null,
+    val template: PaperTemplate? = null,
 )
 
 // MARK: - 设置 DTO（契约 3.1 SettingsDTO）
@@ -114,6 +154,12 @@ interface PageRepository {
         strokeIds: List<String>,
         expectedRevision: Int,
     ): SaveResult
+
+    /** 更新页面元数据（契约 4.2）。title/star/tags/template 可空表示不改。 */
+    suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO
+
+    /** 返回本地文件 URL（契约 4.2），前端直接给渲染层。 */
+    suspend fun backgroundUrl(pageId: String): String?
 }
 
 // MARK: - 历史（撤销/重做）契约（契约 4.4）

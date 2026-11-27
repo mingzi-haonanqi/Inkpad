@@ -71,6 +71,23 @@ class InMemoryPageRepository : PageRepository {
         return SaveResult(next, listOf(kept.size / 512))
     }
 
+    override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {
+        val meta = pages[pageId] ?: throw DomainError.NotFound("page", pageId)
+        val updated = meta.copy(
+            title = patch.title ?: meta.title,
+            layout = meta.layout.copy(
+                template = patch.template ?: meta.layout.template,
+            ),
+        )
+        pages[pageId] = updated
+        return updated
+    }
+
+    override suspend fun backgroundUrl(pageId: String): String? {
+        val meta = pages[pageId] ?: return null
+        return meta.layout.background.assetUrl
+    }
+
     /** 测试辅助：预置页面。 */
     fun seedPage(meta: PageMetaDTO) {
         pages[meta.id] = meta

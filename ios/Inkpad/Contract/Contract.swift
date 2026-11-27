@@ -119,6 +119,8 @@ public protocol PageRepository: Sendable {
     func loadStrokes(pageId: String, chunkIndex: Int) async throws -> [StrokeDTO]
     func saveStrokes(pageId: String, strokes: [StrokeDTO], expectedRevision: Int) async throws -> SaveResult
     func deleteStrokes(pageId: String, strokeIds: [String], expectedRevision: Int) async throws -> SaveResult
+    func updatePageMeta(pageId: String, patch: PageMetaPatch) async throws -> PageMetaDTO
+    func backgroundUrl(pageId: String) async throws -> String?
 }
 
 // MARK: - 历史（撤销/重做）契约（契约 4.4）
@@ -194,19 +196,90 @@ public protocol HistoryRepository: Sendable {
     func restoreSnapshot(id: String) async throws -> RestoreReport
 }
 
-// MARK: - 页面元数据 DTO（saveStrokes 调用链所需的最小类型）
+// MARK: - 纸张模板（契约 3.2 PaperTemplate）
+
+public enum PaperTemplate: String, Sendable, CaseIterable {
+    case blank
+    case lined
+    case grid
+    case draft
+    case dots
+
+    public static func parse(_ value: String) -> PaperTemplate {
+        PaperTemplate(rawValue: value.lowercased()) ?? .blank
+    }
+}
+
+// MARK: - 背景资源（契约 3.1 BackgroundDTO）
+
+public struct BackgroundDTO: Equatable, Sendable {
+    public var kind: String              // none / pdf / image
+    public var assetUrl: String?
+    public var sourcePageIndex: Int?
+
+    public init(kind: String, assetUrl: String? = nil, sourcePageIndex: Int? = nil) {
+        self.kind = kind
+        self.assetUrl = assetUrl
+        self.sourcePageIndex = sourcePageIndex
+    }
+}
+
+// MARK: - 页面布局（契约 3.1 PageLayoutDTO）
+
+public struct PageLayoutDTO: Equatable, Sendable {
+    public var widthMm: Double
+    public var heightMm: Double
+    public var template: PaperTemplate
+    public var background: BackgroundDTO
+
+    public init(widthMm: Double, heightMm: Double, template: PaperTemplate, background: BackgroundDTO) {
+        self.widthMm = widthMm
+        self.heightMm = heightMm
+        self.template = template
+        self.background = background
+    }
+}
+
+// MARK: - 页面元数据 DTO
 
 public struct PageMetaDTO: Equatable, Sendable {
     public var id: String
     public var notebookId: String
     public var title: String
     public var revision: Int
+    public var layout: PageLayoutDTO
 
-    public init(id: String, notebookId: String, title: String, revision: Int) {
+    public init(
+        id: String,
+        notebookId: String,
+        title: String,
+        revision: Int,
+        layout: PageLayoutDTO = PageLayoutDTO(
+            widthMm: 210.0, heightMm: 297.0,
+            template: .blank, background: BackgroundDTO(kind: "none")
+        )
+    ) {
         self.id = id
         self.notebookId = notebookId
         self.title = title
         self.revision = revision
+        self.layout = layout
+    }
+}
+
+// MARK: - 页面元数据部分更新（契约 4.2 updatePageMeta）
+
+public struct PageMetaPatch: Sendable {
+    public var title: String?
+    public var star: Bool?
+    public var tags: [String]?
+    public var template: PaperTemplate?
+
+    public init(title: String? = nil, star: Bool? = nil, tags: [String]? = nil, template: PaperTemplate? = nil) {
+        self.title = title
+        self.star = star
+        self.tags = tags
+        self.template = template
     }
 }
 

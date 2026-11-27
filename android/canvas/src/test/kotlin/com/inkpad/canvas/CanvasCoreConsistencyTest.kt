@@ -11,6 +11,7 @@
 
 package com.inkpad.canvas
 
+import com.inkpad.contract.PaperTemplate
 import com.inkpad.render.ContentBounds
 import com.inkpad.render.PageMetrics
 import com.inkpad.render.Viewport
@@ -685,6 +686,53 @@ class CanvasCoreConsistencyTest {
                 rej.singleFingerDown(sc.getDouble("down_t_ms"))
                 assertEquals("now ${sc.getDouble("now_t_ms")}",
                     sc.getBoolean("expected"), rej.shouldCleanMistouches(sc.getDouble("now_t_ms")))
+            }
+        }
+    }
+
+    @Test
+    fun paperParseConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "paper.parse") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val t = PaperTemplate.parse(sc.getString("value"))
+                assertEquals("value ${sc.getString("value")}", sc.getString("expected"), t.name)
+            }
+        }
+    }
+
+    @Test
+    fun paperSpecConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "paper.spec") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val t = PaperTemplate.parse(sc.getString("template"))
+                assertEquals("${sc.getString("template")} 竖线", sc.getBoolean("expected_draw_vertical"), Paper.isGrid(t))
+                assertEquals("${sc.getString("template")} 点阵", sc.getBoolean("expected_dotted"), Paper.isDotted(t))
+                assertEquals("${sc.getString("template")} 有线条", sc.getBoolean("expected_has_lines"), Paper.hasLines(t))
+            }
+        }
+    }
+
+    @Test
+    fun paperSpacingConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "paper.spacing") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val t = PaperTemplate.parse(sc.getString("template"))
+                assertEquals("${sc.getString("template")} 间距", sc.getDouble("expected_spacing"), Paper.spec(t).spacingMm, 1e-9)
             }
         }
     }
