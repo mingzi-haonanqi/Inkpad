@@ -235,4 +235,97 @@ class CanvasCoreConsistencyTest {
             assertEquals(e.getInt("height_points"), m.heightPoints)
         }
     }
+
+    // MARK: - M1-2 笔刷工具
+
+    private fun toolOf(name: String): BrushTool = when (name) {
+        "pen" -> BrushTool.PEN
+        "pencil" -> BrushTool.PENCIL
+        "highlighter" -> BrushTool.HIGHLIGHTER
+        "laser" -> BrushTool.LASER
+        "eraser" -> BrushTool.ERASER
+        else -> throw AssertionError("未知笔型 $name")
+    }
+
+    /** 笔型质感参数与 Python 参考实现一致。 */
+    @Test
+    fun brushSpecConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "brush.spec") continue
+            val spec = BrushSpecs.spec(toolOf(c.getString("tool")))
+            val e = c.getJSONObject("expected")
+            assertEquals("pressure_sensitive", e.getBoolean("pressure_sensitive"), spec.pressureSensitive)
+            assertEquals("fixed_width", e.getBoolean("fixed_width"), spec.fixedWidth)
+            assertEquals("edge", e.getString("edge"), spec.edge.name.lowercase())
+            assertEquals("blend", e.getString("blend"), spec.blend.name.lowercase())
+            if (e.has("grain_alpha")) assertEquals("grain_alpha", e.getDouble("grain_alpha"), spec.grainAlpha, 1e-9)
+            if (e.has("glow_radius")) assertEquals("glow_radius", e.getDouble("glow_radius"), spec.glowRadius, 1e-9)
+            if (e.has("wide_band")) assertEquals("wide_band", e.getDouble("wide_band"), spec.wideBand, 1e-9)
+            assertEquals("inks", e.getBoolean("inks"), spec.inks)
+            if (e.has("fade_out_ms")) assertEquals("fade_out_ms", e.getInt("fade_out_ms"), spec.fadeOutMs)
+        }
+    }
+
+    /** 荧光笔按色值明暗选混合模式。 */
+    @Test
+    fun brushBlendModeConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "brush.blend_mode") continue
+            val out = blendModeFor(toolOf(c.getString("tool")), c.getString("color"))
+            assertEquals("blend_mode", c.getString("expected"), out.name.lowercase())
+        }
+    }
+
+    /** 亮色判定（Rec.709 感知亮度 > 128）。 */
+    @Test
+    fun brushIsLightConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "brush.is_light") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("is_light ${sc.getString("color")}", sc.getBoolean("expected"),
+                    isLightColor(sc.getString("color")))
+            }
+        }
+    }
+
+    /** 荧光笔/激光笔固定宽幅，逐点与参考实现一致。 */
+    @Test
+    fun brushStrokeWidthsConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "brush.stroke_widths") continue
+            val pts = toPoints(c.getJSONArray("input_points"))
+            val out = strokeWidths(toolOf(c.getString("tool")), c.getDouble("base"), pts)
+            val exp = c.getJSONArray("expected_widths")
+            assertEquals("点数不一致", exp.length(), out.size)
+            for (j in 0 until exp.length()) {
+                assertEquals("点[$j] 宽", exp.getDouble(j), out[j], 1e-9)
+            }
+        }
+    }
+
+    /** 激光笔淡出透明度曲线与参考实现一致。 */
+    @Test
+    fun laserAlphaConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "brush.laser_alpha") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                assertEquals("elapsed ${sc.getDouble("elapsed_ms")}", sc.getDouble("expected"),
+                    laserAlpha(sc.getDouble("elapsed_ms")), 1e-9)
+            }
+        }
+    }
 }

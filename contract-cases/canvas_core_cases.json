@@ -8,12 +8,30 @@
       "name": "预测点：三点匀速直线外推 1 帧",
       "algorithm": "sampling.predict_next",
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 110, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 110,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 120,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        }
       ],
       "frames": 1,
-      "expected": {"x": 130, "y": 100}
+      "expected": {
+        "x": 130,
+        "y": 100
+      }
     },
     {
       "id": "simplify-001",
@@ -21,13 +39,41 @@
       "algorithm": "simplify.simplify",
       "epsilon": 0.6,
       "input_points": [
-        {"x": 0, "y": 0, "pressure": 100, "dt_ms": 8},
-        {"x": 1, "y": 0, "pressure": 100, "dt_ms": 8},
-        {"x": 2, "y": 0, "pressure": 100, "dt_ms": 8},
-        {"x": 3, "y": 0, "pressure": 100, "dt_ms": 8},
-        {"x": 4, "y": 0, "pressure": 100, "dt_ms": 8}
+        {
+          "x": 0,
+          "y": 0,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 1,
+          "y": 0,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 2,
+          "y": 0,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 3,
+          "y": 0,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 4,
+          "y": 0,
+          "pressure": 100,
+          "dt_ms": 8
+        }
       ],
-      "expected_kept_indices": [0, 4]
+      "expected_kept_indices": [
+        0,
+        4
+      ]
     },
     {
       "id": "width-001",
@@ -35,8 +81,14 @@
       "algorithm": "width.width_at",
       "base": 2.0,
       "cases": [
-        {"pressure": 1.0, "expected": 2.0},
-        {"pressure": 0.0, "expected": 0.6}
+        {
+          "pressure": 1.0,
+          "expected": 2.0
+        },
+        {
+          "pressure": 0.0,
+          "expected": 0.6
+        }
       ]
     },
     {
@@ -44,46 +96,115 @@
       "name": "平滑：首末点不滤波（原样保留）",
       "algorithm": "smoothing.smooth",
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 110, "y": 105, "pressure": 100, "dt_ms": 8},
-        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 110,
+          "y": 105,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 120,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        }
       ],
-      "expected_first": {"x": 100, "y": 100},
-      "expected_last": {"x": 120, "y": 100}
+      "expected_first": {
+        "x": 100,
+        "y": 100
+      },
+      "expected_last": {
+        "x": 120,
+        "y": 100
+      }
     },
     {
       "id": "predict-turn-001",
       "name": "预测点：快速转向（速度方向反转）不应产生过冲回勾",
       "algorithm": "sampling.predict_next",
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 110, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 120, "y": 100, "pressure": 100, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 110,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 120,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        }
       ],
       "frames": 1,
-      "expected": {"x": 130, "y": 100}
+      "expected": {
+        "x": 130,
+        "y": 100
+      }
     },
     {
       "id": "merge-001",
       "name": "事件合并：单帧多点稳定排序后一次性返回",
       "algorithm": "merger.flush",
       "input_points": [
-        {"x": 10, "y": 10, "pressure": 100, "dt_ms": 8},
-        {"x": 20, "y": 20, "pressure": 100, "dt_ms": 8},
-        {"x": 30, "y": 30, "pressure": 100, "dt_ms": 8}
+        {
+          "x": 10,
+          "y": 10,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 20,
+          "y": 20,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 30,
+          "y": 30,
+          "pressure": 100,
+          "dt_ms": 8
+        }
       ],
       "expected_count": 3,
-      "expected_first": {"x": 10, "y": 10},
-      "expected_last": {"x": 30, "y": 30}
+      "expected_first": {
+        "x": 10,
+        "y": 10
+      },
+      "expected_last": {
+        "x": 30,
+        "y": 30
+      }
     },
     {
       "id": "device-params-001",
       "name": "设备参数表：120Hz 机型 predictionFrames=2，60Hz 机型=1",
       "algorithm": "device.match",
       "cases": [
-        {"device": "iPad Pro 120Hz", "expected_prediction_frames": 2},
-        {"device": "iPhone 60Hz", "expected_prediction_frames": 1},
-        {"device": "unknown-device", "expected_prediction_frames": 1}
+        {
+          "device": "iPad Pro 120Hz",
+          "expected_prediction_frames": 2
+        },
+        {
+          "device": "iPhone 60Hz",
+          "expected_prediction_frames": 1
+        },
+        {
+          "device": "unknown-device",
+          "expected_prediction_frames": 1
+        }
       ]
     },
     {
@@ -91,24 +212,88 @@
       "name": "一致性基线：平滑完整输出序列（坐标逐点一致，偏差≤1）",
       "algorithm": "smoothing.smooth_full",
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
-        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
-        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
-        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
-        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
-        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
-        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 108,
+          "y": 102,
+          "pressure": 110,
+          "dt_ms": 8
+        },
+        {
+          "x": 116,
+          "y": 108,
+          "pressure": 130,
+          "dt_ms": 8
+        },
+        {
+          "x": 124,
+          "y": 118,
+          "pressure": 150,
+          "dt_ms": 8
+        },
+        {
+          "x": 130,
+          "y": 130,
+          "pressure": 120,
+          "dt_ms": 8
+        },
+        {
+          "x": 134,
+          "y": 144,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 158,
+          "pressure": 90,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 172,
+          "pressure": 85,
+          "dt_ms": 8
+        }
       ],
       "expected_points": [
-        {"x": 100, "y": 100},
-        {"x": 101, "y": 100},
-        {"x": 102, "y": 101},
-        {"x": 104, "y": 102},
-        {"x": 107, "y": 106},
-        {"x": 111, "y": 111},
-        {"x": 115, "y": 118},
-        {"x": 136, "y": 172}
+        {
+          "x": 100,
+          "y": 100
+        },
+        {
+          "x": 101,
+          "y": 100
+        },
+        {
+          "x": 102,
+          "y": 101
+        },
+        {
+          "x": 104,
+          "y": 102
+        },
+        {
+          "x": 107,
+          "y": 106
+        },
+        {
+          "x": 111,
+          "y": 111
+        },
+        {
+          "x": 115,
+          "y": 118
+        },
+        {
+          "x": 136,
+          "y": 172
+        }
       ],
       "tolerance": 1
     },
@@ -117,17 +302,60 @@
       "name": "一致性基线：预测点完整坐标（偏差≤1）",
       "algorithm": "sampling.predict_next",
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
-        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
-        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
-        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
-        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
-        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
-        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 108,
+          "y": 102,
+          "pressure": 110,
+          "dt_ms": 8
+        },
+        {
+          "x": 116,
+          "y": 108,
+          "pressure": 130,
+          "dt_ms": 8
+        },
+        {
+          "x": 124,
+          "y": 118,
+          "pressure": 150,
+          "dt_ms": 8
+        },
+        {
+          "x": 130,
+          "y": 130,
+          "pressure": 120,
+          "dt_ms": 8
+        },
+        {
+          "x": 134,
+          "y": 144,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 158,
+          "pressure": 90,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 172,
+          "pressure": 85,
+          "dt_ms": 8
+        }
       ],
       "frames": 1,
-      "expected": {"x": 137, "y": 186},
+      "expected": {
+        "x": 137,
+        "y": 186
+      },
       "tolerance": 1
     },
     {
@@ -136,18 +364,64 @@
       "algorithm": "width.widths_for_stroke",
       "base": 2.0,
       "input_points": [
-        {"x": 100, "y": 100, "pressure": 100, "dt_ms": 8},
-        {"x": 108, "y": 102, "pressure": 110, "dt_ms": 8},
-        {"x": 116, "y": 108, "pressure": 130, "dt_ms": 8},
-        {"x": 124, "y": 118, "pressure": 150, "dt_ms": 8},
-        {"x": 130, "y": 130, "pressure": 120, "dt_ms": 8},
-        {"x": 134, "y": 144, "pressure": 100, "dt_ms": 8},
-        {"x": 136, "y": 158, "pressure": 90, "dt_ms": 8},
-        {"x": 136, "y": 172, "pressure": 85, "dt_ms": 8}
+        {
+          "x": 100,
+          "y": 100,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 108,
+          "y": 102,
+          "pressure": 110,
+          "dt_ms": 8
+        },
+        {
+          "x": 116,
+          "y": 108,
+          "pressure": 130,
+          "dt_ms": 8
+        },
+        {
+          "x": 124,
+          "y": 118,
+          "pressure": 150,
+          "dt_ms": 8
+        },
+        {
+          "x": 130,
+          "y": 130,
+          "pressure": 120,
+          "dt_ms": 8
+        },
+        {
+          "x": 134,
+          "y": 144,
+          "pressure": 100,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 158,
+          "pressure": 90,
+          "dt_ms": 8
+        },
+        {
+          "x": 136,
+          "y": 172,
+          "pressure": 85,
+          "dt_ms": 8
+        }
       ],
       "expected_widths": [
-        0.663513, 1.032889, 1.473595, 1.565637,
-        1.425994, 1.327026, 0.828968, 0.374654
+        0.663513,
+        1.032889,
+        1.473595,
+        1.565637,
+        1.425994,
+        1.327026,
+        0.828968,
+        0.374654
       ],
       "tolerance_pct": 2.0
     },
@@ -159,9 +433,18 @@
       "offset_x": 1000,
       "offset_y": 2000,
       "screen_points": [
-        {"sx": 100.0, "sy": 150.0},
-        {"sx": 0.0, "sy": 0.0},
-        {"sx": 512.5, "sy": 900.25}
+        {
+          "sx": 100.0,
+          "sy": 150.0
+        },
+        {
+          "sx": 0.0,
+          "sy": 0.0
+        },
+        {
+          "sx": 512.5,
+          "sy": 900.25
+        }
       ]
     },
     {
@@ -172,7 +455,10 @@
       "offset_x": 0,
       "offset_y": 0,
       "factor": 2.0,
-      "anchor": {"sx": 300.0, "sy": 400.0}
+      "anchor": {
+        "sx": 300.0,
+        "sy": 400.0
+      }
     },
     {
       "id": "viewport-translate-roundtrip-001",
@@ -188,21 +474,49 @@
       "name": "一致性基线：内容包围盒动态增长",
       "algorithm": "bounds.growth",
       "points": [
-        {"x": 1000, "y": 1000},
-        {"x": 500, "y": 2000},
-        {"x": 3000, "y": 800},
-        {"x": 2000, "y": 3000}
+        {
+          "x": 1000,
+          "y": 1000
+        },
+        {
+          "x": 500,
+          "y": 2000
+        },
+        {
+          "x": 3000,
+          "y": 800
+        },
+        {
+          "x": 2000,
+          "y": 3000
+        }
       ],
-      "expected": {"min_x": 500, "min_y": 800, "max_x": 3000, "max_y": 3000,
-                   "width": 2501, "height": 2201}
+      "expected": {
+        "min_x": 500,
+        "min_y": 800,
+        "max_x": 3000,
+        "max_y": 3000,
+        "width": 2501,
+        "height": 2201
+      }
     },
     {
       "id": "bounds-export-crop-001",
       "name": "一致性基线：导出裁切边界（内容包围盒+留白，不含空白）",
       "algorithm": "bounds.export_crop",
-      "bounds": {"min_x": 500, "min_y": 800, "max_x": 3000, "max_y": 3000},
+      "bounds": {
+        "min_x": 500,
+        "min_y": 800,
+        "max_x": 3000,
+        "max_y": 3000
+      },
       "margin": 16,
-      "expected": {"x": 484, "y": 784, "w": 2533, "h": 2233}
+      "expected": {
+        "x": 484,
+        "y": 784,
+        "w": 2533,
+        "h": 2233
+      }
     },
     {
       "id": "metrics-mm-to-points-001",
@@ -210,7 +524,199 @@
       "algorithm": "metrics.mm_to_points",
       "width_mm": 210.0,
       "height_mm": 297.0,
-      "expected": {"width_points": 2480, "height_points": 3508}
+      "expected": {
+        "width_points": 2480,
+        "height_points": 3508
+      }
+    },
+    {
+      "id": "brush-spec-pen-001",
+      "name": "笔型质感：钢笔等宽硬边正常混合，落墨",
+      "algorithm": "brush.spec",
+      "tool": "pen",
+      "expected": {
+        "pressure_sensitive": false,
+        "fixed_width": false,
+        "edge": "hard",
+        "blend": "normal",
+        "inks": true,
+        "fade_out_ms": 0
+      }
+    },
+    {
+      "id": "brush-spec-pencil-001",
+      "name": "笔型质感：铅笔压感软边颗粒半透明",
+      "algorithm": "brush.spec",
+      "tool": "pencil",
+      "expected": {
+        "pressure_sensitive": true,
+        "fixed_width": false,
+        "edge": "soft",
+        "blend": "normal",
+        "grain_alpha": 0.35,
+        "inks": true
+      }
+    },
+    {
+      "id": "brush-spec-highlighter-001",
+      "name": "笔型质感：荧光笔等宽硬边固定宽幅",
+      "algorithm": "brush.spec",
+      "tool": "highlighter",
+      "expected": {
+        "pressure_sensitive": false,
+        "fixed_width": true,
+        "edge": "hard",
+        "blend": "multiply",
+        "wide_band": 2.0,
+        "inks": true
+      }
+    },
+    {
+      "id": "brush-spec-laser-001",
+      "name": "笔型质感：激光笔软边发光不落墨约1.5s淡出",
+      "algorithm": "brush.spec",
+      "tool": "laser",
+      "expected": {
+        "pressure_sensitive": false,
+        "fixed_width": true,
+        "edge": "soft",
+        "blend": "additive",
+        "glow_radius": 1.5,
+        "inks": false,
+        "fade_out_ms": 1500
+      }
+    },
+    {
+      "id": "brush-light-001",
+      "name": "荧光笔混合：亮色(黄)选 multiply",
+      "algorithm": "brush.blend_mode",
+      "tool": "highlighter",
+      "color": "#FFFF00",
+      "expected": "multiply"
+    },
+    {
+      "id": "brush-light-002",
+      "name": "荧光笔混合：暗色(深蓝)选 screen",
+      "algorithm": "brush.blend_mode",
+      "tool": "highlighter",
+      "color": "#00008B",
+      "expected": "screen"
+    },
+    {
+      "id": "brush-light-003",
+      "name": "亮色判定：白=亮，黑=暗",
+      "algorithm": "brush.is_light",
+      "cases": [
+        {
+          "color": "#FFFFFF",
+          "expected": true
+        },
+        {
+          "color": "#000000",
+          "expected": false
+        }
+      ]
+    },
+    {
+      "id": "brush-width-highlighter-001",
+      "name": "荧光笔固定宽幅：所有点宽=wide_band 2.0，不随压力",
+      "algorithm": "brush.stroke_widths",
+      "tool": "highlighter",
+      "base": 1.0,
+      "input_points": [
+        {
+          "x": 0,
+          "y": 0,
+          "pressure": 255,
+          "dt_ms": 8
+        },
+        {
+          "x": 10,
+          "y": 0,
+          "pressure": 10,
+          "dt_ms": 8
+        },
+        {
+          "x": 20,
+          "y": 0,
+          "pressure": 255,
+          "dt_ms": 8
+        },
+        {
+          "x": 30,
+          "y": 0,
+          "pressure": 10,
+          "dt_ms": 8
+        },
+        {
+          "x": 40,
+          "y": 0,
+          "pressure": 255,
+          "dt_ms": 8
+        }
+      ],
+      "expected_widths": [
+        2.0,
+        2.0,
+        2.0,
+        2.0,
+        2.0
+      ]
+    },
+    {
+      "id": "brush-width-laser-001",
+      "name": "激光笔固定细带等宽：所有点宽=base 1.0",
+      "algorithm": "brush.stroke_widths",
+      "tool": "laser",
+      "base": 1.0,
+      "input_points": [
+        {
+          "x": 0,
+          "y": 0,
+          "pressure": 200,
+          "dt_ms": 8
+        },
+        {
+          "x": 10,
+          "y": 0,
+          "pressure": 50,
+          "dt_ms": 8
+        },
+        {
+          "x": 20,
+          "y": 0,
+          "pressure": 200,
+          "dt_ms": 8
+        }
+      ],
+      "expected_widths": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "id": "brush-laser-alpha-001",
+      "name": "激光笔淡出曲线：0ms=1.0，750ms=0.5，1500ms=0.0",
+      "algorithm": "brush.laser_alpha",
+      "cases": [
+        {
+          "elapsed_ms": 0,
+          "expected": 1.0
+        },
+        {
+          "elapsed_ms": 750,
+          "expected": 0.5
+        },
+        {
+          "elapsed_ms": 1500,
+          "expected": 0.0
+        },
+        {
+          "elapsed_ms": 2000,
+          "expected": 0.0
+        }
+      ]
     }
   ]
 }

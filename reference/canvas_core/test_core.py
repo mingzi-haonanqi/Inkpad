@@ -18,6 +18,10 @@ from .merger import InputSampler
 from .device import DeviceParamsTable
 from .viewport import PageMetrics, Viewport
 from .bounds import ContentBounds, export_crop
+from .brush import (
+    Tool, brush_spec, blend_mode_for, is_light_color,
+    stroke_widths, is_ink, fade_out_ms, laser_alpha,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -143,6 +147,40 @@ def _run():
                 e = c["expected"]
                 assert m.width_points == e["width_points"], f"宽 {m.width_points} != {e['width_points']}"
                 assert m.height_points == e["height_points"], f"高 {m.height_points} != {e['height_points']}"
+            elif alg == "brush.spec":
+                spec = brush_spec(Tool(c["tool"]))
+                e = c["expected"]
+                assert spec.pressure_sensitive == e["pressure_sensitive"], "pressure_sensitive 不符"
+                assert spec.fixed_width == e["fixed_width"], "fixed_width 不符"
+                assert spec.edge.value == e["edge"], f"edge={spec.edge.value} 期望 {e['edge']}"
+                assert spec.blend.value == e["blend"], f"blend={spec.blend.value} 期望 {e['blend']}"
+                if "grain_alpha" in e:
+                    assert abs(spec.grain_alpha - e["grain_alpha"]) < 1e-9, "grain_alpha 不符"
+                if "glow_radius" in e:
+                    assert abs(spec.glow_radius - e["glow_radius"]) < 1e-9, "glow_radius 不符"
+                if "wide_band" in e:
+                    assert abs(spec.wide_band - e["wide_band"]) < 1e-9, "wide_band 不符"
+                assert spec.inks == e["inks"], "inks 不符"
+                if "fade_out_ms" in e:
+                    assert spec.fade_out_ms == e["fade_out_ms"], "fade_out_ms 不符"
+            elif alg == "brush.blend_mode":
+                out = blend_mode_for(Tool(c["tool"]), c["color"])
+                assert out.value == c["expected"], f"blend={out.value} 期望 {c['expected']}"
+            elif alg == "brush.is_light":
+                for lc in c["cases"]:
+                    r = is_light_color(lc["color"])
+                    assert r == lc["expected"], f"{lc['color']} is_light={r} 期望 {lc['expected']}"
+            elif alg == "brush.stroke_widths":
+                pts = _pts(c["input_points"])
+                out = stroke_widths(Tool(c["tool"]), c["base"], pts)
+                exp = c["expected_widths"]
+                assert len(out) == len(exp), f"点数 {len(out)} != {len(exp)}"
+                for i, (o, e) in enumerate(zip(out, exp)):
+                    assert abs(o - e) < 1e-9, f"点[{i}] 宽={o} 期望 {e}"
+            elif alg == "brush.laser_alpha":
+                for lc in c["cases"]:
+                    a = laser_alpha(lc["elapsed_ms"])
+                    assert abs(a - lc["expected"]) < 1e-9, f"elapsed={lc['elapsed_ms']} alpha={a} 期望 {lc['expected']}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1
