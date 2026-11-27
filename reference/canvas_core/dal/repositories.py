@@ -17,6 +17,7 @@ from .. import storage as _storage
 from ..stroke import Stroke
 from ..point import Point
 from . import compress as _compress
+from .bigram import bigram as _bigram
 
 _DELETED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -325,20 +326,26 @@ class SearchRepository:
             " VALUES (?, ?, ?, ?)",
             (page_id, text, boxes, conf),
         )
-        # 同步 FTS5：page_fts 以 page_index 为外部内容表，rowid 对齐 page_index 的隐式 rowid
+        # 同步 FTS5：page_fts 以 page_index 为外部内容表，rowid 对齐 page_index 的隐式 rowid。
+        # 中文 bigram 切分（issue IKYLC8），使 2 字子串可检索。
+        ft_text = _bigram(text)
         self._conn.execute(
             "INSERT INTO page_fts (rowid, text) VALUES ((SELECT rowid FROM page_index WHERE page_id = ?), ?)",
-            (page_id, text),
+            (page_id, ft_text),
         )
         self._conn.commit()
 
     def search(self, query: str, limit: int = 50) -> List[dict]:
+        # 查询串同样 bigram 切分，与写入 token 同构
+        q = _bigram(query)
+        if not q:
+            return []
         rows = self._conn.execute(
             "SELECT pi.page_id, pi.conf,"
             " snippet(page_fts, 0, '<b>', '</b>', '...', 12) AS sn"
             " FROM page_fts JOIN page_index pi ON pi.rowid = page_fts.rowid"
             " WHERE page_fts MATCH ? ORDER BY bm25(page_fts) LIMIT ?",
-            (query, limit),
+            (q, limit),
         )
         return [dict(r) for r in rows]
 

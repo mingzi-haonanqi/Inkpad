@@ -154,7 +154,10 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
     private val dao get() = db.searchDao()
 
     override suspend fun search(query: String, scope: String, filters: Map<String, String>): PageOf<SearchHitDTO> {
-        val hits = dao.search(query, 50).map {
+        // 查询串 bigram 切分（issue IKYLC8），与写入 token 同构
+        val q = Bigram.tokenize(query)
+        if (q.isEmpty()) return PageOf(emptyList(), null)
+        val hits = dao.search(q, 50).map {
             SearchHitDTO(
                 pageId = it.pageId, notebookId = "", notebookTitle = "", pageTitle = "",
                 kind = "recognized", snippet = it.snippet, score = it.conf,
@@ -164,6 +167,12 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
     }
 
     override suspend fun emptyState(): EmptyStateDTO = EmptyStateDTO(emptyList(), emptyList())
+
+    /** 索引页面识别文本（写入 page_index + 同步 FTS，中文 bigram 切分）。 */
+    suspend fun indexPage(pageId: String, text: String, conf: Double = 0.0) {
+        dao.upsertIndex(PageIndexEntity(pageId = pageId, text = text, conf = conf))
+        dao.insertFts(pageId, Bigram.tokenize(text))
+    }
 }
 
 /** Room 版 SettingsRepository。 */

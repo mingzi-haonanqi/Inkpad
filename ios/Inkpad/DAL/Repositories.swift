@@ -252,13 +252,16 @@ public final class GrdbSearchRepository: SearchRepository {
     public init(db: AppDatabase) { self.db = db }
 
     public func search(query: String, scope: String, filters: [String: String]) async throws -> PageOf<SearchHitDTO> {
+        // 查询串 bigram 切分（issue IKYLC8），与写入 token 同构
+        let q = Bigram.tokenize(query)
+        guard !q.isEmpty else { return PageOf(items: [], nextCursor: nil) }
         try db.reader.read { db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT pi.page_id AS pageId, pi.conf AS conf,
                        snippet(page_fts, 0, '<b>', '</b>', '...', 12) AS sn
                 FROM page_fts JOIN page_index pi ON pi.rowid = page_fts.rowid
                 WHERE page_fts MATCH ? ORDER BY bm25(page_fts) LIMIT 50
-                """, arguments: [query])
+                """, arguments: [q])
             let hits = rows.map { row in
                 SearchHitDTO(
                     pageId: row["pageId"], notebookId: "", notebookTitle: "", pageTitle: "",
@@ -270,6 +273,18 @@ public final class GrdbSearchRepository: SearchRepository {
     }
 
     public func emptyState() async throws -> EmptyStateDTO { EmptyStateDTO(recentPages: [], tags: []) }
+
+    /// 索引页面识别文本（写入 page_index + 同步 FTS，中文 bigram 切分）。
+    public func indexPage(pageId: String, text: String, conf: Double = 0.0) async throws {
+        try db.write { db in
+            var idx = PageIndexRecord(pageId: pageId, text: text, boxes: nil, conf: conf)
+            try idx.insert(db)
+            try db.execute(
+                sql: "INSERT INTO page_fts (rowid, text) VALUES ((SELECT rowid FROM page_index WHERE page_id = ?), ?)",
+                arguments: [pageId, Bigram.tokenize(text)]
+            )
+        }
+    }
 }
 
 // MARK: - SettingsRepository

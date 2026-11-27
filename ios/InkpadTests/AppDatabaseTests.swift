@@ -102,4 +102,28 @@ final class AppDatabaseTests: XCTestCase {
         XCTAssertEqual(a.count, 26)
         XCTAssertLessThan(a, b)
     }
+
+    func testSearchIndexChineseSubstring() async throws {
+        let pageId = "p1"
+        let nbId = "nb1"
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO notebook (id, title, sort_index, created_at, updated_at) VALUES (?, '笔记', 0, 0, 0)", arguments: [nbId])
+            try db.execute(sql: "INSERT INTO page (id, notebook_id, sort_index, width_mm, height_mm, updated_at) VALUES (?, ?, 0, 210, 297, 0)", arguments: [pageId, nbId])
+        }
+        let repo = GrdbSearchRepository(db: db)
+        try await repo.indexPage(pageId: pageId, text: "今天学了泰勒展开", conf: 0.92)
+
+        // 中文 bigram 切分后，2 字子串可命中（issue IKYLC8 修复验收点）
+        let hits = try await repo.search(query: "泰勒", scope: "library", filters: [:])
+        XCTAssertFalse(hits.items.isEmpty)
+        XCTAssertEqual(hits.items.first?.pageId, pageId)
+    }
+
+    func testBigramTokenize() {
+        XCTAssertEqual(Bigram.tokenize("今天学了泰勒展开"), "今天 天学 学了 了泰 泰勒 勒展 展开")
+        XCTAssertEqual(Bigram.tokenize("函数"), "函数")
+        XCTAssertEqual(Bigram.tokenize("微积分公式"), "微积 积分 分公 公式")
+        XCTAssertEqual(Bigram.tokenize("好"), "好")
+        XCTAssertEqual(Bigram.tokenize("学习AI算法"), "学习 AI 算法")
+    }
 }

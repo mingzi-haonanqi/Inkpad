@@ -136,7 +136,8 @@ interface SearchDao {
     @Query("SELECT * FROM page_index WHERE page_id = :id")
     suspend fun getIndex(id: String): PageIndexEntity?
 
-    // FTS5：外部内容表 page_index，rowid 对齐其隐式 rowid
+    // FTS5：外部内容表 page_index，rowid 对齐其隐式 rowid。
+    // 中文 bigram 切分（issue IKYLC8），2 字子串可检索。
     @Query("INSERT INTO page_fts (rowid, text) VALUES ((SELECT rowid FROM page_index WHERE page_id = :id), :text)")
     suspend fun insertFts(id: String, text: String)
 

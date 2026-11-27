@@ -120,11 +120,25 @@ def test_search_index_and_fts(db):
     page = db.pages.create_page(nb["id"])
     db.search.index_page(page["id"], "今天学了泰勒展开", conf=0.92)
 
-    # unicode61 对中文不分词（整句为一个 token），整句/前缀可命中；
-    # 中文子串检索需 trigram/ICU 分词，属 schema 待决策项，见方案文档。
-    hits = db.search.search("今天学了泰勒展开")
+    # 中文 bigram 切分后，2 字子串可命中（issue IKYLC8 修复验收点）
+    hits = db.search.search("泰勒")
     assert len(hits) >= 1
     assert hits[0]["page_id"] == page["id"]
+
+    # 其余 2 字词也命中
+    assert len(db.search.search("展开")) >= 1
+    assert len(db.search.search("今天")) >= 1
+
+
+def test_bigram_tokenize(db):
+    from canvas_core.dal.bigram import bigram
+    assert bigram("今天学了泰勒展开") == "今天 天学 学了 了泰 泰勒 勒展 展开"
+    assert bigram("函数") == "函数"
+    assert bigram("微积分公式") == "微积 积分 分公 公式"
+    # 单字段保留
+    assert bigram("好") == "好"
+    # 中英混合：英文词保留（ASCII 累积），中文段独立 bigram
+    assert bigram("学习AI算法") == "学习 AI 算法"
 
 
 def test_history_and_snapshot(db):

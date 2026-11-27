@@ -118,13 +118,11 @@ class InkpadDatabaseTest {
                 updatedAt = System.currentTimeMillis(),
             )
         )
-        db.searchDao().upsertIndex(
-            com.inkpad.app.dal.entity.PageIndexEntity("p1", "今天学了泰勒展开", conf = 0.92)
-        )
-        db.searchDao().insertFts("p1", "今天学了泰勒展开")
-
         val repo = RoomSearchRepository(db)
-        val hits = repo.search("今天学了泰勒展开", "library", emptyMap())
+        repo.indexPage("p1", "今天学了泰勒展开", conf = 0.92)
+
+        // 中文 bigram 切分后，2 字子串可命中（issue IKYLC8 修复验收点）
+        val hits = repo.search("泰勒", "library", emptyMap())
         assertTrue(hits.items.isNotEmpty())
         assertEquals("p1", hits.items[0].pageId)
     }
