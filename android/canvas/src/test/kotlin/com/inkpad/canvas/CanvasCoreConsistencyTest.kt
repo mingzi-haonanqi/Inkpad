@@ -495,4 +495,98 @@ class CanvasCoreConsistencyTest {
             }
         }
     }
+
+    // MARK: - M1-5 撤销与重做
+
+    private fun opKindOf(name: String): OpKind = when (name) {
+        "add" -> OpKind.ADD
+        "erase" -> OpKind.ERASE
+        "transform" -> OpKind.TRANSFORM
+        "pageOp" -> OpKind.PAGE_OP
+        else -> throw AssertionError("未知操作类型 $name")
+    }
+
+    /** 撤销重做栈语义：记录→撤销→重做。 */
+    @Test
+    fun undoStackConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "undo.stack") continue
+            val cluster = UndoRedoCluster()
+            val ops = c.getJSONArray("ops")
+            for (j in 0 until ops.length()) {
+                val op = ops.getJSONObject(j)
+                cluster.record(opKindOf(op.getString("kind")), op.getString("label"),
+                    before = if (op.has("before")) strArray(op.getJSONArray("before")) else emptyList(),
+                    after = if (op.has("after")) strArray(op.getJSONArray("after")) else emptyList())
+            }
+            val e = c.getJSONObject("expected")
+            assertTrue("can_undo", cluster.canUndo == e.getBoolean("can_undo_after"))
+            val op1 = cluster.undo()
+            assertNotNull("undo 应非空", op1)
+            assertEquals("undo 栈顶", e.getString("undo_top_label"), op1!!.label)
+            assertTrue("can_redo", cluster.canRedo == e.getBoolean("can_redo_after_undo"))
+            val op2 = cluster.redo()
+            assertNotNull("redo 应非空", op2)
+            assertEquals("redo 栈顶", e.getString("redo_top_label"), op2!!.label)
+        }
+    }
+
+    /** 深度上限：每页 200 条，超出丢弃最旧。 */
+    @Test
+    fun undoDepthConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "undo.depth") continue
+            val cluster = UndoRedoCluster()
+            repeat(c.getInt("n")) { cluster.record(OpKind.ADD, "op$it") }
+            val e = c.getJSONObject("expected")
+            assertEquals("深度", e.getInt("depth_after"), cluster.depth)
+            assertTrue("can_undo", cluster.canUndo == e.getBoolean("can_undo"))
+            assertEquals("上限", UndoRedoCluster.MAX_OPS_PER_PAGE, cluster.depth)
+        }
+    }
+
+    /** 新操作清空 redo 栈。 */
+    @Test
+    fun undoClearRedoConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "undo.clear_redo") continue
+            val cluster = UndoRedoCluster()
+            cluster.record(OpKind.ADD, "a")
+            cluster.undo()
+            assertTrue("undo 后应可 redo", cluster.canRedo)
+            cluster.record(OpKind.ADD, "b")
+            assertTrue("新操作后 redo 应清空",
+                cluster.canRedo == c.getJSONObject("expected").getBoolean("can_redo_after_newop"))
+        }
+    }
+
+    /** 手势判定：双指轻点撤销 / 三指轻点重做。 */
+    @Test
+    fun undoGestureConsistency() {
+        val cases = loadCases()
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            if (c.getString("algorithm") != "undo.gesture") continue
+            val sub = c.getJSONArray("cases")
+            for (j in 0 until sub.length()) {
+                val sc = sub.getJSONObject(j)
+                val u = isUndoTap(sc.getInt("finger_count"), sc.getDouble("interval_ms"), sc.getDouble("distance_pt"))
+                val r = isRedoTap(sc.getInt("finger_count"), sc.getDouble("interval_ms"), sc.getDouble("distance_pt"))
+                when (sc.getString("expected")) {
+                    "undo" -> { assertTrue("应判 undo", u); assertTrue("不应判 redo", !r) }
+                    "redo" -> { assertTrue("应判 redo", r); assertTrue("不应判 undo", !u) }
+                    else -> { assertTrue("应判 none", !u); assertTrue("应判 none", !r) }
+                }
+            }
+        }
+    }
+
+    private fun strArray(arr: JSONArray): List<String> =
+        (0 until arr.length()).map { arr.getString(it) }
 }

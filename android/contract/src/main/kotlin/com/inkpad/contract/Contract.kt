@@ -116,6 +116,49 @@ interface PageRepository {
     ): SaveResult
 }
 
+// MARK: - 历史（撤销/重做）契约（契约 4.4）
+
+/** 操作类型（契约 HistoryEntryDTO.kind）。 */
+enum class HistoryOpKind { ADD, ERASE, TRANSFORM, PAGE_OP }
+
+/** 历史条目（契约 HistoryEntryDTO）。 */
+data class HistoryEntryDTO(
+    val id: String,
+    val pageId: String,
+    val kind: HistoryOpKind,
+    val label: String,
+    val createdAt: Long,     // epoch 毫秒 UTC
+)
+
+/** 撤销/重做返回（契约 4.4 HistoryResult）：返回受影响分块，前端据此重绘。 */
+data class HistoryResult(
+    val affectedChunks: List<Int>,
+)
+
+/** 快照（契约 SnapshotDTO）。 */
+data class SnapshotDTO(
+    val id: String,
+    val scope: String,       // library / notebook / page
+    val targetId: String?,
+    val sizeBytes: Long,
+    val createdAt: Long,
+)
+
+/** 快照恢复报告（契约 RestoreReport）。 */
+data class RestoreReport(
+    val restored: Int,
+    val warnings: List<String>,
+)
+
+/** 历史仓储契约。前端通过 canUndo/undo/redo 操作，与持久化栈一致（契约 4.4）。 */
+interface HistoryRepository {
+    suspend fun canUndo(pageId: String): Boolean
+    suspend fun undo(pageId: String): HistoryResult
+    suspend fun redo(pageId: String): HistoryResult
+    suspend fun listSnapshots(scope: String, targetId: String?): List<SnapshotDTO>
+    suspend fun restoreSnapshot(id: String): RestoreReport
+}
+
 // MARK: - 领域错误（契约 2.4）
 
 sealed class DomainError : Exception() {

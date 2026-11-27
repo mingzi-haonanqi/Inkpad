@@ -26,6 +26,10 @@ from .eraser import (
     eraser_radius_pt, clamp_radius_pt, StrokeIndex,
     hit_single, hit_region, hit_all, Stroke,
 )
+from .undo import (
+    OpKind, UndoRedoCluster, PageUndoManager,
+    is_undo_tap, is_redo_tap, MAX_OPS_PER_PAGE,
+)
 
 _CASES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "contract-cases", "canvas_core_cases.json"
@@ -247,6 +251,43 @@ def _run():
                 for wc in c["cases"]:
                     p = simulated_pressure_from_velocity(wc["dt_ms"])
                     assert abs(p - wc["expected"]) < 1e-9, f"dt={wc['dt_ms']} p={p} 期望 {wc['expected']}"
+            elif alg == "undo.stack":
+                cluster = UndoRedoCluster()
+                for op in c["ops"]:
+                    cluster.record(OpKind(op["kind"]), op["label"],
+                                   op.get("before"), op.get("after"))
+                e = c["expected"]
+                assert cluster.can_undo == e["can_undo_after"], "can_undo 不符"
+                op = cluster.undo()
+                assert op is not None and op.label == e["undo_top_label"], f"undo 栈顶 {op.label if op else None} 期望 {e['undo_top_label']}"
+                assert cluster.can_redo == e["can_redo_after_undo"], "can_redo 不符"
+                op2 = cluster.redo()
+                assert op2 is not None and op2.label == e["redo_top_label"], f"redo 栈顶 {op2.label if op2 else None} 期望 {e['redo_top_label']}"
+            elif alg == "undo.depth":
+                cluster = UndoRedoCluster()
+                for i in range(c["n"]):
+                    cluster.record(OpKind.ADD, f"op{i}")
+                e = c["expected"]
+                assert cluster.depth == e["depth_after"], f"深度 {cluster.depth} 期望 {e['depth_after']}"
+                assert cluster.can_undo == e["can_undo"], "can_undo 不符"
+                assert cluster.depth == MAX_OPS_PER_PAGE, "超限后应保持 200 条"
+            elif alg == "undo.clear_redo":
+                cluster = UndoRedoCluster()
+                cluster.record(OpKind.ADD, "a")
+                cluster.undo()
+                assert cluster.can_redo is True, "undo 后应可 redo"
+                cluster.record(OpKind.ADD, "b")  # 新操作清空 redo
+                assert cluster.can_redo == c["expected"]["can_redo_after_newop"], "新操作后 redo 应清空"
+            elif alg == "undo.gesture":
+                for gc in c["cases"]:
+                    u = is_undo_tap(gc["finger_count"], gc["interval_ms"], gc["distance_pt"])
+                    r = is_redo_tap(gc["finger_count"], gc["interval_ms"], gc["distance_pt"])
+                    if gc["expected"] == "undo":
+                        assert u and not r, f"应判 undo，实际 undo={u} redo={r}"
+                    elif gc["expected"] == "redo":
+                        assert r and not u, f"应判 redo，实际 undo={u} redo={r}"
+                    else:
+                        assert not u and not r, f"应判 none，实际 undo={u} redo={r}"
             else:
                 raise AssertionError(f"未知算法 {alg}")
             passed += 1

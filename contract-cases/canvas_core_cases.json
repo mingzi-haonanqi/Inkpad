@@ -1058,6 +1058,90 @@
           "expected": 1.0
         }
       ]
+    },
+    {
+      "id": "undo-basic-001",
+      "name": "撤销重做栈：记录→撤销→重做 语义正确",
+      "algorithm": "undo.stack",
+      "ops": [
+        {
+          "kind": "add",
+          "label": "书写",
+          "before": [],
+          "after": [
+            "s1"
+          ]
+        },
+        {
+          "kind": "erase",
+          "label": "擦除",
+          "before": [
+            "s1"
+          ],
+          "after": []
+        }
+      ],
+      "expected": {
+        "can_undo_after": true,
+        "undo_top_label": "擦除",
+        "can_redo_after_undo": true,
+        "redo_top_label": "擦除"
+      }
+    },
+    {
+      "id": "undo-depth-001",
+      "name": "深度上限：每页 200 条，超出丢弃最旧",
+      "algorithm": "undo.depth",
+      "n": 250,
+      "expected": {
+        "depth_after": 200,
+        "can_undo": true
+      }
+    },
+    {
+      "id": "undo-newop-clears-redo-001",
+      "name": "新操作清空 redo 栈",
+      "algorithm": "undo.clear_redo",
+      "expected": {
+        "can_redo_after_newop": false
+      }
+    },
+    {
+      "id": "undo-gesture-001",
+      "name": "手势判定：双指轻点撤销 / 三指轻点重做",
+      "algorithm": "undo.gesture",
+      "cases": [
+        {
+          "finger_count": 2,
+          "interval_ms": 200.0,
+          "distance_pt": 5.0,
+          "expected": "undo"
+        },
+        {
+          "finger_count": 2,
+          "interval_ms": 300.0,
+          "distance_pt": 5.0,
+          "expected": "none"
+        },
+        {
+          "finger_count": 3,
+          "interval_ms": 200.0,
+          "distance_pt": 5.0,
+          "expected": "redo"
+        },
+        {
+          "finger_count": 3,
+          "interval_ms": 200.0,
+          "distance_pt": 15.0,
+          "expected": "none"
+        },
+        {
+          "finger_count": 1,
+          "interval_ms": 200.0,
+          "distance_pt": 5.0,
+          "expected": "none"
+        }
+      ]
     }
   ]
 }

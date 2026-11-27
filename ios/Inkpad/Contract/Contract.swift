@@ -121,6 +121,79 @@ public protocol PageRepository: Sendable {
     func deleteStrokes(pageId: String, strokeIds: [String], expectedRevision: Int) async throws -> SaveResult
 }
 
+// MARK: - 历史（撤销/重做）契约（契约 4.4）
+
+/// 操作类型（契约 HistoryEntryDTO.kind）。
+public enum HistoryOpKind: String, Sendable {
+    case add
+    case erase
+    case transform
+    case pageOp
+}
+
+/// 历史条目（契约 HistoryEntryDTO）。
+public struct HistoryEntryDTO: Equatable, Sendable {
+    public var id: String
+    public var pageId: String
+    public var kind: HistoryOpKind
+    public var label: String
+    public var createdAt: Int64
+
+    public init(id: String, pageId: String, kind: HistoryOpKind, label: String, createdAt: Int64) {
+        self.id = id
+        self.pageId = pageId
+        self.kind = kind
+        self.label = label
+        self.createdAt = createdAt
+    }
+}
+
+/// 撤销/重做返回（契约 4.4 HistoryResult）。
+public struct HistoryResult: Equatable, Sendable {
+    public var affectedChunks: [Int]
+
+    public init(affectedChunks: [Int]) {
+        self.affectedChunks = affectedChunks
+    }
+}
+
+/// 快照（契约 SnapshotDTO）。
+public struct SnapshotDTO: Equatable, Sendable {
+    public var id: String
+    public var scope: String
+    public var targetId: String?
+    public var sizeBytes: Int64
+    public var createdAt: Int64
+
+    public init(id: String, scope: String, targetId: String?, sizeBytes: Int64, createdAt: Int64) {
+        self.id = id
+        self.scope = scope
+        self.targetId = targetId
+        self.sizeBytes = sizeBytes
+        self.createdAt = createdAt
+    }
+}
+
+/// 快照恢复报告（契约 RestoreReport）。
+public struct RestoreReport: Equatable, Sendable {
+    public var restored: Int
+    public var warnings: [String]
+
+    public init(restored: Int, warnings: [String]) {
+        self.restored = restored
+        self.warnings = warnings
+    }
+}
+
+/// 历史仓储契约。前端通过 canUndo/undo/redo 操作，与持久化栈一致（契约 4.4）。
+public protocol HistoryRepository: Sendable {
+    func canUndo(pageId: String) async throws -> Bool
+    func undo(pageId: String) async throws -> HistoryResult
+    func redo(pageId: String) async throws -> HistoryResult
+    func listSnapshots(scope: String, targetId: String?) async throws -> [SnapshotDTO]
+    func restoreSnapshot(id: String) async throws -> RestoreReport
+}
+
 // MARK: - 页面元数据 DTO（saveStrokes 调用链所需的最小类型）
 
 public struct PageMetaDTO: Equatable, Sendable {
