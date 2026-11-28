@@ -31,6 +31,7 @@ data class NotebookEntity(
         ForeignKey(entity = NotebookEntity::class, parentColumns = ["id"],
             childColumns = ["notebook_id"], onDelete = ForeignKey.CASCADE),
     ],
+    indices = [Index(value = ["notebook_id"])],
 )
 data class SectionEntity(
     @PrimaryKey val id: String,
@@ -49,7 +50,10 @@ data class SectionEntity(
         ForeignKey(entity = SectionEntity::class, parentColumns = ["id"],
             childColumns = ["section_id"], onDelete = ForeignKey.SET_NULL),
     ],
-    indices = [Index(value = ["notebook_id", "sort_index"])],
+    indices = [
+        Index(value = ["notebook_id", "sort_index"]),
+        Index(value = ["section_id"]),
+    ],
 )
 data class PageEntity(
     @PrimaryKey val id: String,
@@ -123,6 +127,8 @@ data class TagEntity(
         ForeignKey(entity = TagEntity::class, parentColumns = ["id"],
             childColumns = ["tag_id"], onDelete = ForeignKey.CASCADE),
     ],
+    // 复合主键 (page_id, tag_id) 只覆盖 page_id 前缀，tag_id 作为外键后缀需单独索引
+    indices = [Index(value = ["tag_id"])],
 )
 data class PageTagEntity(
     @ColumnInfo(name = "page_id") val pageId: String,

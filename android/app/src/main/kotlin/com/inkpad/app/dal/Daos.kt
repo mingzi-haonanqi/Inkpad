@@ -174,6 +174,19 @@ interface KvDao {
     suspend fun delete(key: String)
 }
 
+/** derived_graphic 访问（函数图 / 规整图形的生成物缓存，M3-3/M3-4）。 */
+@Dao
+interface GraphicDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGraphic(g: DerivedGraphicEntity)
+
+    @Query("SELECT * FROM derived_graphic WHERE page_id = :pageId AND source_id = :sourceId")
+    suspend fun getGraphic(pageId: String, sourceId: String): DerivedGraphicEntity?
+
+    @Query("DELETE FROM derived_graphic WHERE page_id = :pageId AND source_id = :sourceId")
+    suspend fun deleteGraphic(pageId: String, sourceId: String)
+}
+
 /** 存储服务（purgeDeleted / 占用统计）。 */
 @Dao
 interface StorageDao {

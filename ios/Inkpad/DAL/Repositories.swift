@@ -115,19 +115,26 @@ public final class GrdbPageRepository: PageRepository {
 
     public func loadStrokes(pageId: String, chunkIndex: Int) async throws -> [StrokeDTO] {
         try db.reader.read { db in
+            // 契约语义（前后端接口契约 2.5/4.2）：chunkIndex 是「传输块号」，
+            // 每块 ≤ 512 笔，与存储块（32 笔/块）解耦。后端解码整页笔迹后按 512 切分，
+            // 返回第 chunkIndex 块；越界返回空数组。
+            if chunkIndex < 0 { return [] }
             let chunks = try StrokeChunkRecord
                 .filter(Column("page_id") == pageId)
                 .order(Column("chunk_no"))
                 .fetchAll(db)
-            var result: [StrokeDTO] = []
+            var all: [StrokeDTO] = []
             for chunk in chunks {
                 let raw = ChunkCompress.decompress(chunk.data)
                 if StrokeStorage.sha256Hex(raw) != chunk.etag {
                     throw DomainError.corrupted(target: "stroke_chunk \(pageId)#\(chunk.chunkNo)")
                 }
-                result.append(contentsOf: StrokeStorage.decodeStrokes(raw).map { $0.toDto() })
+                all.append(contentsOf: StrokeStorage.decodeStrokes(raw).map { $0.toDto() })
             }
-            return result
+            let from = chunkIndex * StrokeStorage.strokesPerTransferChunk
+            if from >= all.count { return [] }
+            let to = min(from + StrokeStorage.strokesPerTransferChunk, all.count)
+            return Array(all[from..<to])
         }
     }
 
@@ -217,7 +224,20 @@ public final class GrdbPageRepository: PageRepository {
                 .order(Column("created_at"))
                 .fetchAll(db)
                 .map { $0.toDto() }
-            return PageContentDTO(meta: page.toMetaDto(), chunkCount: 0, textBlocks: blocks)
+            // chunkCount 为传输块数 = ceil(strokeCount / 512)（契约 3.1），
+            // 必须用「笔迹数」而非「文本块数」计算。
+            let chunks = try StrokeChunkRecord
+                .filter(Column("page_id") == pageId)
+                .fetchAll(db)
+            var strokeCount = 0
+            for c in chunks {
+                strokeCount += StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)).count
+            }
+            return PageContentDTO(
+                meta: page.toMetaDto(),
+                chunkCount: StrokeStorage.transferChunkCount(strokeCount: strokeCount),
+                textBlocks: blocks
+            )
         }
     }
 
@@ -395,6 +415,67 @@ public final class GrdbStorageService: StorageService {
     public func clearCache(scope: String) async throws -> Int { 0 }
 }
 
+// MARK: - BackupService / RecognizeService / GraphicService
+
+/// GRDB 版 BackupService（M2-2 .inkpad 备份包，暂未排期，显式抛出 unsupported）。
+public final class GrdbBackupService: BackupService {
+    private let db: AppDatabase
+    public init(db: AppDatabase) { self.db = db }
+
+    public func createBackup(scope: BackupScope, destinationUrl: String) async throws -> BackupInfoDTO {
+        throw DomainError.unsupported(feature: "backup")
+    }
+    public func inspectBackup(url: String) async throws -> BackupPreviewDTO {
+        throw DomainError.unsupported(feature: "backup")
+    }
+    public func restoreBackup(url: String, policy: ConflictPolicy) async throws -> ImportReportDTO {
+        throw DomainError.unsupported(feature: "backup")
+    }
+}
+
+/// GRDB 版 RecognizeService（M3-2 手写识别，端侧模型未接入，显式抛出 unsupported）。
+public final class GrdbRecognizeService: RecognizeService {
+    private let db: AppDatabase
+    public init(db: AppDatabase) { self.db = db }
+
+    public func recognize(pageId: String, strokeIds: [String]) async throws -> [StrokeRecognitionDTO] {
+        throw DomainError.unsupported(feature: "recognize")
+    }
+    public func decideConvert(recognitions: [StrokeRecognitionDTO]) async throws -> ConvertDecisionDTO {
+        throw DomainError.unsupported(feature: "recognize")
+    }
+}
+
+/// GRDB 版 GraphicService（M3-3/M3-4 生成物缓存，落库 derived_graphic）。
+public final class GrdbGraphicService: GraphicService {
+    private let db: AppDatabase
+    public init(db: AppDatabase) { self.db = db }
+
+    public func detectOnly(pageId: String, sourceId: String) async throws -> Bool { false }
+
+    public func detectAndGenerate(pageId: String, sourceId: String, kind: GraphicKind) async throws {
+        throw DomainError.unsupported(feature: "graphic-generate")
+    }
+
+    public func getGraphic(pageId: String, sourceId: String) async throws -> DerivedGraphicDTO? {
+        try db.reader.read { db in
+            try DerivedGraphicRecord
+                .filter(Column("page_id") == pageId && Column("source_id") == sourceId)
+                .fetchOne(db)?
+                .toDto()
+        }
+    }
+
+    public func removeGraphic(pageId: String, sourceId: String) async throws {
+        try db.write { db in
+            try db.execute(
+                sql: "DELETE FROM derived_graphic WHERE page_id = ? AND source_id = ?",
+                arguments: [pageId, sourceId]
+            )
+        }
+    }
+}
+
 // MARK: - DTO <-> Record 映射
 
 extension NotebookRecord {
@@ -414,6 +495,26 @@ extension TextBlockRecord {
     func toDto() -> TextBlockDTO {
         TextBlockDTO(id: id, rect: RectI(x: Int(x), y: Int(y), w: Int(width ?? 0), h: 0),
                      text: content, fontSizeMm: 0.0, color: "#000000FF")
+    }
+}
+
+extension DerivedGraphicRecord {
+    func toDto() -> DerivedGraphicDTO {
+        DerivedGraphicDTO(
+            id: id, pageId: pageId, sourceId: sourceId,
+            kind: GraphicKind(rawValue: kind) ?? .functionGraph,
+            spec: spec,
+            rect: Self.decodeRect(rect),
+            createdAt: createdAt
+        )
+    }
+
+    static func decodeRect(_ data: Data?) -> RectI {
+        guard let data, data.count >= 16 else { return RectI(x: 0, y: 0, w: 0, h: 0) }
+        func get(_ i: Int) -> Int {
+            Int(data[i]) << 24 | Int(data[i + 1]) << 16 | Int(data[i + 2]) << 8 | Int(data[i + 3])
+        }
+        return RectI(x: get(0), y: get(4), w: get(8), h: get(12))
     }
 }
 

@@ -27,6 +27,12 @@ android {
     }
 }
 
+// Room 导出 schema（配合 @Database(exportSchema = true)），
+// 产物落在 app/schemas，随版本演进做迁移对比。
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":canvas"))
     implementation(project(":contract"))

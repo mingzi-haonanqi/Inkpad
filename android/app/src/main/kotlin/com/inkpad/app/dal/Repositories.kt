@@ -65,11 +65,23 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     }
 
     override suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO> {
+        // 契约语义（前后端接口契约 2.5/4.2）：chunkIndex 是「传输块号」，
+        // 每块 ≤ 512 笔，与存储块（32 笔/块）解耦。后端解码整页笔迹后按 512 切分，
+        // 返回第 chunkIndex 块；越界返回空数组。
+        if (chunkIndex < 0) return emptyList()
+        val all = loadAllStrokes(pageId)
+        val from = chunkIndex * StrokeStorage.STROKES_PER_TRANSFER_CHUNK
+        if (from >= all.size) return emptyList()
+        val to = minOf(from + StrokeStorage.STROKES_PER_TRANSFER_CHUNK, all.size)
+        return all.subList(from, to)
+    }
+
+    /** 解码整页全部笔迹（解压 + etag 校验），供 loadStrokes/loadPage 复用。 */
+    private suspend fun loadAllStrokes(pageId: String): List<StrokeDTO> {
         val chunks = dao.loadChunks(pageId)
         val result = mutableListOf<StrokeDTO>()
         for (chunk in chunks) {
             val raw = ChunkCompress.decompress(chunk.data)
-            // etag 校验
             if (StrokeStorage.sha256Hex(raw) != chunk.etag) {
                 throw DomainError.Corrupted("stroke_chunk $pageId#${chunk.chunkNo}")
             }
@@ -121,7 +133,10 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     override suspend fun loadPage(pageId: String): PageContentDTO {
         val meta = dao.getPage(pageId)?.toMetaDto() ?: throw DomainError.NotFound("page", pageId)
         val blocks = dao.listTextBlocks(pageId).map { it.toDto() }
-        return PageContentDTO(meta, chunkCount = StrokeStorage.chunkCount(blocks.size), textBlocks = blocks)
+        // chunkCount 为传输块数 = ceil(strokeCount / 512)（契约 3.1），
+        // 必须用「笔迹数」而非「文本块数」计算。
+        val strokeCount = loadAllStrokes(pageId).size
+        return PageContentDTO(meta, chunkCount = StrokeStorage.transferChunkCount(strokeCount), textBlocks = blocks)
     }
 
     override suspend fun listTextBlocks(pageId: String): List<TextBlockDTO> =
@@ -240,6 +255,44 @@ class RoomStorageService(private val db: InkpadDatabase) : StorageService {
     override suspend fun clearCache(scope: String): Int = 0
 }
 
+/** Room 版 BackupService（M2-2 .inkpad 备份包，暂未排期，显式抛出 Unsupported）。 */
+class RoomBackupService(private val db: InkpadDatabase) : BackupService {
+    override suspend fun createBackup(scope: BackupScope, destinationUrl: String): BackupInfoDTO =
+        throw DomainError.Unsupported("backup")
+
+    override suspend fun inspectBackup(url: String): BackupPreviewDTO =
+        throw DomainError.Unsupported("backup")
+
+    override suspend fun restoreBackup(url: String, policy: ConflictPolicy): ImportReportDTO =
+        throw DomainError.Unsupported("backup")
+}
+
+/** Room 版 RecognizeService（M3-2 手写识别，端侧模型未接入，显式抛出 Unsupported）。 */
+class RoomRecognizeService(private val db: InkpadDatabase) : RecognizeService {
+    override suspend fun recognize(pageId: String, strokeIds: List<String>): List<StrokeRecognitionDTO> =
+        throw DomainError.Unsupported("recognize")
+
+    override suspend fun decideConvert(recognitions: List<StrokeRecognitionDTO>): ConvertDecisionDTO =
+        throw DomainError.Unsupported("recognize")
+}
+
+/** Room 版 GraphicService（M3-3/M3-4 生成物缓存，落库 derived_graphic）。 */
+class RoomGraphicService(private val db: InkpadDatabase) : GraphicService {
+    private val dao get() = db.graphicDao()
+
+    override suspend fun detectOnly(pageId: String, sourceId: String): Boolean = false
+
+    override suspend fun detectAndGenerate(pageId: String, sourceId: String, kind: GraphicKind) =
+        throw DomainError.Unsupported("graphic-generate")
+
+    override suspend fun getGraphic(pageId: String, sourceId: String): DerivedGraphicDTO? =
+        dao.getGraphic(pageId, sourceId)?.toDto()
+
+    override suspend fun removeGraphic(pageId: String, sourceId: String) {
+        dao.deleteGraphic(pageId, sourceId)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // DTO <-> Entity 映射
 // ---------------------------------------------------------------------------
@@ -264,6 +317,35 @@ private fun TextBlockEntity.toDto(): TextBlockDTO = TextBlockDTO(
 private fun SnapshotEntity.toDto(): SnapshotDTO = SnapshotDTO(
     id = id.toString(), scope = scope, targetId = targetId, sizeBytes = size, createdAt = createdAt,
 )
+
+private fun DerivedGraphicEntity.toDto(): DerivedGraphicDTO = DerivedGraphicDTO(
+    id = id, pageId = pageId, sourceId = sourceId,
+    kind = when (kind) {
+        "shape" -> GraphicKind.SHAPE
+        else -> GraphicKind.FUNCTION_GRAPH
+    },
+    spec = spec,
+    rect = decodeRect(rect),
+    createdAt = createdAt,
+)
+
+private fun RectI.encodeRect(): ByteArray {
+    val out = ByteArray(16)
+    fun put(i: Int, v: Int) {
+        out[i] = (v shr 24).toByte(); out[i + 1] = (v shr 16).toByte()
+        out[i + 2] = (v shr 8).toByte(); out[i + 3] = v.toByte()
+    }
+    put(0, x); put(4, y); put(8, w); put(12, h)
+    return out
+}
+
+private fun decodeRect(data: ByteArray?): RectI {
+    if (data == null || data.size < 16) return RectI(0, 0, 0, 0)
+    fun get(i: Int): Int =
+        ((data[i].toInt() and 0xFF) shl 24) or ((data[i + 1].toInt() and 0xFF) shl 16) or
+            ((data[i + 2].toInt() and 0xFF) shl 8) or (data[i + 3].toInt() and 0xFF)
+    return RectI(get(0), get(4), get(8), get(12))
+}
 
 private fun StrokeDTO.toInkStroke(): InkStroke = InkStroke(
     id = id, tool = tool.name.lowercase(), color = color, baseWidthMm = baseWidthMm,
