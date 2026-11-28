@@ -62,17 +62,26 @@ enum ChunkCompress {
     }
 
     /// 解压块内容（zstd）。
+    /// 笔迹坐标压缩率常达 35~120:1，固定 `data.count * 4` 的缓冲区会溢出，
+    /// 故按需渐进扩容：返回 0 表示缓冲区不足，翻倍重试。
     static func decompress(_ data: Data) -> Data {
-        var dst = Data(count: data.count * 4 + 1024)
-        let written = dst.withUnsafeMutableBytes { dstBuf in
-            data.withUnsafeBytes { srcBuf in
-                compression_decode_buffer(
-                    dstBuf.bindMemory(to: UInt8.self).baseAddress!, dst.count,
-                    srcBuf.bindMemory(to: UInt8.self).baseAddress!, data.count,
-                    nil, COMPRESSION_ZSTD
-                )
+        var cap = max(data.count * 4, 1024)
+        while true {
+            var dst = Data(count: cap)
+            let written = dst.withUnsafeMutableBytes { dstBuf in
+                data.withUnsafeBytes { srcBuf in
+                    compression_decode_buffer(
+                        dstBuf.bindMemory(to: UInt8.self).baseAddress!, cap,
+                        srcBuf.bindMemory(to: UInt8.self).baseAddress!, data.count,
+                        nil, COMPRESSION_ZSTD
+                    )
+                }
             }
+            if written == 0 {
+                cap *= 2
+                continue
+            }
+            return Data(dst.prefix(written))
         }
-        return Data(dst.prefix(written))
     }
 }

@@ -8,6 +8,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.SkipQueryVerification
 import androidx.room.Update
 import com.inkpad.app.dal.entity.*
 
@@ -142,9 +143,13 @@ interface SearchDao {
 
     // FTS5：外部内容表 page_index，rowid 对齐其隐式 rowid。
     // 中文 bigram 切分（issue IKYLC8），2 字子串可检索。
+    // page_fts 是 onCreate 里用原生 SQL 建的 FTS5 虚拟表，Room 编译期无法
+    // 从 @Database(entities) 感知它，故跳过静态 SQL 校验（运行时表确实存在）。
+    @SkipQueryVerification
     @Query("INSERT INTO page_fts (rowid, text) VALUES ((SELECT rowid FROM page_index WHERE page_id = :id), :text)")
     suspend fun insertFts(id: String, text: String)
 
+    @SkipQueryVerification
     @Query(
         "SELECT pi.page_id AS pageId, pi.conf AS conf, " +
         "snippet(page_fts, 0, '<b>', '</b>', '...', 12) AS snippet " +

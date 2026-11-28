@@ -12,10 +12,6 @@
 package com.inkpad.canvas
 
 import com.inkpad.contract.PaperTemplate
-import com.inkpad.render.ContentBounds
-import com.inkpad.render.PageMetrics
-import com.inkpad.render.PdfBackground
-import com.inkpad.render.Viewport
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

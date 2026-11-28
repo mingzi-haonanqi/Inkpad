@@ -1,4 +1,4 @@
-package com.inkpad.render
+package com.inkpad.canvas
 
 import kotlin.math.abs
 import kotlin.math.max

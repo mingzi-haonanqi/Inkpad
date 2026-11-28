@@ -7,7 +7,7 @@
 //
 // 与 Python 参考实现 reference/canvas_core/gesture.py、Swift 实现保持一致。
 
-package com.inkpad.render
+package com.inkpad.canvas
 
 import kotlin.math.abs
 import kotlin.math.sqrt

@@ -46,10 +46,10 @@ class RoomNotebookRepository(private val db: InkpadDatabase) : NotebookRepositor
         dao.softDeleteNotebook(id, System.currentTimeMillis())
     }
 
-    override suspend fun restoreNotebook(id: String): NotebookDTO =
-        dao.getNotebook(id)?.toDto(0) ?: throw DomainError.NotFound("notebook", id).also {
-            dao.restoreNotebook(id)
-        }
+    override suspend fun restoreNotebook(id: String): NotebookDTO {
+        dao.restoreNotebook(id)
+        return dao.getNotebook(id)?.toDto(0) ?: throw DomainError.NotFound("notebook", id)
+    }
 
     override suspend fun listSections(notebookId: String): List<SectionDTO> =
         dao.listSections(notebookId).map { it.toDto() }
@@ -289,35 +289,3 @@ private fun SettingsDTO.toJson(): String =
         "\"palmRejectionLevel\":$palmRejectionLevel,\"recognitionEnabled\":$recognitionEnabled," +
         "\"toolbarSize\":\"$toolbarSize\",\"toolbarAutoHide\":$toolbarAutoHide}"
 
-private fun SettingsDTO.Companion.fromJson(raw: String): SettingsDTO {
-    // 极简 JSON 提取（无外部序列化库），字段缺失回默认值
-    fun str(key: String): String? =
-        Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(raw)?.groupValues?.get(1)
-    fun bool(key: String, d: Boolean): Boolean =
-        Regex("\"$key\"\\s*:\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean() ?: d
-    fun int(key: String, d: Int): Int =
-        Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(raw)?.groupValues?.get(1)?.toInt() ?: d
-    return SettingsDTO(
-        theme = str("theme") ?: SettingsDefaults.THEME,
-        defaultTool = StrokeTool.valueOf(str("defaultTool") ?: SettingsDefaults.DEFAULT_TOOL.name),
-        strokeWidthLevel = int("strokeWidthLevel", SettingsDefaults.STROKE_WIDTH_LEVEL),
-        eraserRadiusLevel = int("eraserRadiusLevel", SettingsDefaults.ERASER_RADIUS_LEVEL),
-        palmRejectionEnabled = bool("palmRejectionEnabled", SettingsDefaults.PALM_REJECTION_ENABLED),
-        palmRejectionLevel = int("palmRejectionLevel", SettingsDefaults.PALM_REJECTION_LEVEL),
-        recognitionEnabled = bool("recognitionEnabled", SettingsDefaults.RECOGNITION_ENABLED),
-        toolbarSize = str("toolbarSize") ?: SettingsDefaults.TOOLBAR_SIZE,
-        toolbarAutoHide = bool("toolbarAutoHide", SettingsDefaults.TOOLBAR_AUTO_HIDE),
-    )
-}
-
-private fun SettingsDTO.Companion.defaults(): SettingsDTO = SettingsDTO(
-    theme = SettingsDefaults.THEME,
-    defaultTool = SettingsDefaults.DEFAULT_TOOL,
-    strokeWidthLevel = SettingsDefaults.STROKE_WIDTH_LEVEL,
-    eraserRadiusLevel = SettingsDefaults.ERASER_RADIUS_LEVEL,
-    palmRejectionEnabled = SettingsDefaults.PALM_REJECTION_ENABLED,
-    palmRejectionLevel = SettingsDefaults.PALM_REJECTION_LEVEL,
-    recognitionEnabled = SettingsDefaults.RECOGNITION_ENABLED,
-    toolbarSize = SettingsDefaults.TOOLBAR_SIZE,
-    toolbarAutoHide = SettingsDefaults.TOOLBAR_AUTO_HIDE,
-)

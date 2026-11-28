@@ -13,6 +13,14 @@ object ChunkCompress {
 
     fun compress(data: ByteArray): ByteArray = Zstd.compress(data, LEVEL)
 
-    fun decompress(data: ByteArray): ByteArray =
-        Zstd.decompress(data, data.size.toLong().let { it * 4 + 1024 }.toInt())
+    fun decompress(data: ByteArray): ByteArray {
+        // 用帧头记录的原始大小分配目标缓冲区（笔迹坐标压缩率常达 35~120:1，
+        // 不能用「压缩后 × 4 + 1024」猜测，否则必然溢出）。
+        val size = Zstd.decompressedSize(data)
+        if (size < 0) {
+            // 帧头未知原始大小（不应出现于完整帧），回退到宽松估算
+            return Zstd.decompress(data, data.size.toLong().let { it * 4 + 1024 }.toInt())
+        }
+        return Zstd.decompress(data, size.toInt())
+    }
 }

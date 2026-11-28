@@ -145,7 +145,7 @@ data class PageIndexEntity(
 ) {
     override fun equals(other: Any?): Boolean =
         other is PageIndexEntity && pageId == other.pageId && text == other.text &&
-            (boxes?.contentEquals(other.boxes) ?: other.boxes == null) && conf == other.conf
+            boxes.contentEquals(other.boxes) && conf == other.conf
     override fun hashCode(): Int =
         31 * (31 * (31 * pageId.hashCode() + text.hashCode()) + (boxes?.contentHashCode() ?: 0)) +
             conf.hashCode()
@@ -192,7 +192,7 @@ data class DerivedGraphicEntity(
     override fun equals(other: Any?): Boolean =
         other is DerivedGraphicEntity && id == other.id && pageId == other.pageId &&
             sourceId == other.sourceId && kind == other.kind && spec == other.spec &&
-            (rect?.contentEquals(other.rect) ?: other.rect == null) && createdAt == other.createdAt
+            rect.contentEquals(other.rect) && createdAt == other.createdAt
     override fun hashCode(): Int =
         31 * (31 * (31 * (31 * (31 * id.hashCode() + pageId.hashCode()) + sourceId.hashCode()) +
             kind.hashCode()) + spec.hashCode()) + (rect?.contentHashCode() ?: 0)

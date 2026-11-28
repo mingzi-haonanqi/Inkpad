@@ -5,7 +5,7 @@
 //   - 内容包围盒动态增长；导出以包围盒为裁切边界
 // 与 Python 参考实现 reference/canvas_core/{viewport,bounds}.py 保持一致。
 
-package com.inkpad.render
+package com.inkpad.canvas
 
 import kotlin.math.max
 import kotlin.math.min

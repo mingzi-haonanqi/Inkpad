@@ -195,7 +195,43 @@ data class SettingsDTO(
     val toolbarSize: String,
     val toolbarAutoHide: Boolean,
     val autoBackupTarget: String? = null,
-)
+) {
+    companion object {
+        /** 默认设置（对齐 SettingsDefaults）。 */
+        fun defaults(): SettingsDTO = SettingsDTO(
+            theme = SettingsDefaults.THEME,
+            defaultTool = SettingsDefaults.DEFAULT_TOOL,
+            strokeWidthLevel = SettingsDefaults.STROKE_WIDTH_LEVEL,
+            eraserRadiusLevel = SettingsDefaults.ERASER_RADIUS_LEVEL,
+            palmRejectionEnabled = SettingsDefaults.PALM_REJECTION_ENABLED,
+            palmRejectionLevel = SettingsDefaults.PALM_REJECTION_LEVEL,
+            recognitionEnabled = SettingsDefaults.RECOGNITION_ENABLED,
+            toolbarSize = SettingsDefaults.TOOLBAR_SIZE,
+            toolbarAutoHide = SettingsDefaults.TOOLBAR_AUTO_HIDE,
+        )
+
+        /** 极简 JSON 反序列化（无外部序列化库），字段缺失回默认值。 */
+        fun fromJson(raw: String): SettingsDTO {
+            fun str(key: String): String? =
+                Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"").find(raw)?.groupValues?.get(1)
+            fun bool(key: String, d: Boolean): Boolean =
+                Regex("\"$key\"\\s*:\\s*(true|false)").find(raw)?.groupValues?.get(1)?.toBoolean() ?: d
+            fun int(key: String, d: Int): Int =
+                Regex("\"$key\"\\s*:\\s*(-?\\d+)").find(raw)?.groupValues?.get(1)?.toInt() ?: d
+            return SettingsDTO(
+                theme = str("theme") ?: SettingsDefaults.THEME,
+                defaultTool = StrokeTool.valueOf(str("defaultTool") ?: SettingsDefaults.DEFAULT_TOOL.name),
+                strokeWidthLevel = int("strokeWidthLevel", SettingsDefaults.STROKE_WIDTH_LEVEL),
+                eraserRadiusLevel = int("eraserRadiusLevel", SettingsDefaults.ERASER_RADIUS_LEVEL),
+                palmRejectionEnabled = bool("palmRejectionEnabled", SettingsDefaults.PALM_REJECTION_ENABLED),
+                palmRejectionLevel = int("palmRejectionLevel", SettingsDefaults.PALM_REJECTION_LEVEL),
+                recognitionEnabled = bool("recognitionEnabled", SettingsDefaults.RECOGNITION_ENABLED),
+                toolbarSize = str("toolbarSize") ?: SettingsDefaults.TOOLBAR_SIZE,
+                toolbarAutoHide = bool("toolbarAutoHide", SettingsDefaults.TOOLBAR_AUTO_HIDE),
+            )
+        }
+    }
+}
 
 // MARK: - PageRepository 接口（M0-1 依赖面）
 

@@ -3,11 +3,6 @@
 
 package com.inkpad.canvas
 
-import com.inkpad.render.Gesture
-import com.inkpad.render.GestureClassifier
-import com.inkpad.render.GestureRecognizer
-import com.inkpad.render.TouchPoint
-import com.inkpad.render.TouchType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
