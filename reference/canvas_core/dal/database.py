@@ -100,6 +100,28 @@ class Database:
 
     # ---- 通用工具（供仓储复用） ----
 
+    def purge_deleted(self) -> int:
+        """物理清理超过 30 天墓碑的行（后端 3.1 / issue IKYLCQ）。
+
+        覆盖 notebook / section / page 三张带 deleted_at 的表；子表
+        （stroke_chunk/page_meta/text_block/derived_graphic/page_index/
+        page_tag）依赖外键 ON DELETE CASCADE 自动级联删除。
+
+        删除顺序：page → section → notebook，确保级联正确触发。
+        返回本次物理删除的行数（三表之和）。
+        """
+        cutoff = _now_ms() - _DELETED_RETENTION_MS
+        total = 0
+        for table in ("page", "section", "notebook"):
+            cur = self._conn.execute(
+                f"DELETE FROM {table} WHERE deleted_at IS NOT NULL"
+                f" AND deleted_at < ?",
+                (cutoff,),
+            )
+            total += cur.rowcount
+        self._conn.commit()
+        return total
+
     @staticmethod
     def now_ms() -> int:
         return _now_ms()

@@ -148,8 +148,42 @@ public final class GrdbPageRepository: PageRepository {
     }
 
     public func deleteStrokes(pageId: String, strokeIds: [String], expectedRevision: Int) async throws -> SaveResult {
-        // 增量删除由 op_log + 块重写实现，此处返回空结果（见方案文档 P4）
-        SaveResult(revision: expectedRevision + 1, affectedChunks: [])
+        if strokeIds.isEmpty {
+            return SaveResult(revision: expectedRevision + 1, affectedChunks: [])
+        }
+        try db.write { db in
+            let toDelete = Set(strokeIds)
+            // 读取全部块，解压解码出所有笔迹
+            let chunks = try StrokeChunkRecord
+                .filter(Column("page_id") == pageId)
+                .order(Column("chunk_no"))
+                .fetchAll(db)
+            var all: [InkStroke] = []
+            for c in chunks {
+                let raw = ChunkCompress.decompress(c.data)
+                all.append(contentsOf: StrokeStorage.decodeStrokes(raw))
+            }
+            let remaining = all.filter { !toDelete.contains($0.id) }
+            // 记录 op_log（erase）
+            var op = OpLogRecord(
+                id: nil, pageId: pageId, type: "erase",
+                payload: strokeIds.joined(separator: "\u{0}").data(using: .utf8) ?? Data(),
+                createdAt: nowMs()
+            )
+            try op.insert(db)
+            // 清空该页旧块，重写剩余（重算 etag）
+            try db.execute(sql: "DELETE FROM stroke_chunk WHERE page_id = ?", arguments: [pageId])
+            let rebuilt = StrokeStorage.chunkStrokes(pageId: pageId, strokes: remaining)
+            for c in rebuilt {
+                var rec = StrokeChunkRecord(
+                    pageId: pageId, chunkNo: c.chunkNo,
+                    data: ChunkCompress.compress(c.data), etag: c.etag, version: 1
+                )
+                try rec.insert(db)
+            }
+            try db.execute(sql: "UPDATE page SET updated_at = ? WHERE id = ?", arguments: [nowMs(), pageId])
+            return SaveResult(revision: expectedRevision + 1, affectedChunks: rebuilt.map { $0.chunkNo })
+        }
     }
 
     public func updatePageMeta(pageId: String, patch: PageMetaPatch) async throws -> PageMetaDTO {
@@ -346,11 +380,15 @@ public final class GrdbStorageService: StorageService {
     public func purgeDeleted() async throws -> Int {
         try db.write { db in
             let cutoff = nowMs() - 30 * 24 * 60 * 60 * 1000
-            let n = try db.execute(
-                sql: "DELETE FROM notebook WHERE deleted_at IS NOT NULL AND deleted_at < ?",
-                arguments: [cutoff]
-            )
-            return n
+            // 顺序：page → section → notebook，依赖外键 CASCADE 级联删除子表
+            var total = 0
+            for table in ["page", "section", "notebook"] {
+                total += try db.execute(
+                    sql: "DELETE FROM \(table) WHERE deleted_at IS NOT NULL AND deleted_at < ?",
+                    arguments: [cutoff]
+                )
+            }
+            return total
         }
     }
 

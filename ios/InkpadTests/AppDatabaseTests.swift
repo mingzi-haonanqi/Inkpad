@@ -126,4 +126,64 @@ final class AppDatabaseTests: XCTestCase {
         XCTAssertEqual(Bigram.tokenize("好"), "好")
         XCTAssertEqual(Bigram.tokenize("学习AI算法"), "学习 AI 算法")
     }
+
+    func testDeleteStrokesIncremental() async throws {
+        let pageId = "p1", nbId = "nb1"
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO notebook (id, title, sort_index, created_at, updated_at) VALUES (?, '笔记', 0, 0, 0)", arguments: [nbId])
+            try db.execute(sql: "INSERT INTO page (id, notebook_id, sort_index, width_mm, height_mm, updated_at) VALUES (?, ?, 0, 210, 297, 0)", arguments: [pageId, nbId])
+        }
+        let strokes = (0..<40).map { i in
+            StrokeDTO(
+                id: String(format: "s%03d", i), tool: .pen, color: "#2F6BFFFF",
+                baseWidthMm: 0.5,
+                bbox: RectI(x: i * 10, y: 100, w: 5, h: 5),
+                points: PointBuffer(bytes: StrokeStorage.packPointBuffer(
+                    (0..<5).map { CanvasPoint(x: Int32(i * 10 + $0), y: Int32(100 + $0), pressure: 200, dtMs: 10) }
+                )),
+                createdAt: 1700000000000
+            )
+        }
+        let repo = GrdbPageRepository(db: db)
+        _ = try await repo.saveStrokes(pageId: pageId, strokes: strokes, expectedRevision: 0)
+
+        let toDelete = ["s002", "s010", "s020", "s030", "s039"]
+        _ = try await repo.deleteStrokes(pageId: pageId, strokeIds: toDelete, expectedRevision: 1)
+
+        let loaded = try await repo.loadStrokes(pageId: pageId, chunkIndex: 0)
+        XCTAssertEqual(loaded.count, 35)
+        let ids = Set(loaded.map { $0.id })
+        XCTAssertTrue(ids.isDisjoint(with: Set(toDelete)))
+        for sid in ["s000", "s001", "s038"] { XCTAssertTrue(ids.contains(sid)) }
+
+        // op_log 记录 erase
+        let hasErase = try db.reader.read { db in
+            try OpLogRecord.filter(Column("page_id") == pageId)
+                .filter(Column("type") == "erase").fetchCount(db) > 0
+        }
+        XCTAssertTrue(hasErase)
+    }
+
+    func testPurgeDeleted() async throws {
+        let nbId = "nb1", pageId = "p1"
+        try db.write { db in
+            try db.execute(sql: "INSERT INTO notebook (id, title, sort_index, created_at, updated_at) VALUES (?, '笔记', 0, 0, 0)", arguments: [nbId])
+            try db.execute(sql: "INSERT INTO page (id, notebook_id, sort_index, width_mm, height_mm, updated_at) VALUES (?, ?, 0, 210, 297, 0)", arguments: [pageId, nbId])
+            // 伪造 31 天前墓碑
+            let old = nowMsForTest() - 31 * 24 * 60 * 60 * 1000
+            try db.execute(sql: "UPDATE page SET deleted_at = ? WHERE id = ?", arguments: [old, pageId])
+            try db.execute(sql: "UPDATE notebook SET deleted_at = ? WHERE id = ?", arguments: [old, nbId])
+        }
+
+        let svc = GrdbStorageService(db: db)
+        let n = try await svc.purgeDeleted()
+        XCTAssertGreaterThanOrEqual(n, 2)
+
+        let remain = try db.reader.read { db in
+            try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM notebook") ?? 0
+        }
+        XCTAssertEqual(remain, 0)
+    }
+
+    private func nowMsForTest() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 }

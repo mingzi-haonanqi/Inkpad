@@ -38,6 +38,7 @@ abstract class InkpadDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun searchDao(): SearchDao
     abstract fun kvDao(): KvDao
+    abstract fun storageDao(): StorageDao
 
     companion object {
         const val NAME = "inkpad.db"

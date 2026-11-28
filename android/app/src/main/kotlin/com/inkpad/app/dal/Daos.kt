@@ -109,6 +109,10 @@ interface PageDao {
 
     @Query("DELETE FROM text_block WHERE id = :blockId")
     suspend fun deleteTextBlock(blockId: String)
+
+    // 增量删除辅助：物理删除该页全部块（deleteStrokes 重写前清空）
+    @Query("DELETE FROM stroke_chunk WHERE page_id = :id")
+    suspend fun clearChunks(id: String)
 }
 
 /** op_log / snapshot 访问（撤销/重做持久化栈）。 */
@@ -163,4 +167,21 @@ interface KvDao {
 
     @Query("DELETE FROM kv WHERE k = :key")
     suspend fun delete(key: String)
+}
+
+/** 存储服务（purgeDeleted / 占用统计）。 */
+@Dao
+interface StorageDao {
+    // 物理清理超过 cutoff 的墓碑行。子表依赖外键 CASCADE 自动级联。
+    @Query("DELETE FROM page WHERE deleted_at IS NOT NULL AND deleted_at < :cutoff")
+    suspend fun purgeDeletedPages(cutoff: Long): Int
+
+    @Query("DELETE FROM section WHERE deleted_at IS NOT NULL AND deleted_at < :cutoff")
+    suspend fun purgeDeletedSections(cutoff: Long): Int
+
+    @Query("DELETE FROM notebook WHERE deleted_at IS NOT NULL AND deleted_at < :cutoff")
+    suspend fun purgeDeletedNotebooks(cutoff: Long): Int
+
+    @Query("SELECT COALESCE(SUM(length(data)), 0) FROM stroke_chunk")
+    suspend fun strokeBytes(): Long
 }

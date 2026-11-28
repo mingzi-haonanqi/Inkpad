@@ -237,6 +237,49 @@ class PageRepository:
             "SELECT etag FROM stroke_chunk WHERE page_id = ? ORDER BY chunk_no",
             (page_id,))]
 
+    def delete_strokes(self, page_id: str, stroke_ids: List[str]) -> List[int]:
+        """增量删除指定笔迹：过滤后重写受影响块，重算 etag，写 op_log。
+
+        语义（后端 4.4 / issue IKYLCQ）：
+          - 读取该页全部块，解压解码出所有笔迹；
+          - 剔除 stroke_ids 命中的笔迹；
+          - 剩余笔迹按 32 笔/块重新分块，全量重写 stroke_chunk；
+          - 记录一条 erase op_log（payload 为被删笔迹 id 的紧凑字节）；
+          - 返回受影响（被重写）的块号列表，前端据此重绘。
+
+        说明：块号重排后可能与旧块号不同，返回的是重写后的全部块号。
+        """
+        to_delete = set(stroke_ids)
+        if not to_delete:
+            return []
+        strokes = self.load_strokes(page_id)
+        remaining = [s for s in strokes if s.id not in to_delete]
+        # 记录 op_log（被删笔迹 id）
+        payload = b"\x00".join(sid.encode("utf-8") for sid in stroke_ids)
+        self._conn.execute(
+            "INSERT INTO op_log (page_id, type, payload, created_at)"
+            " VALUES (?, 'erase', ?, ?)",
+            (page_id, payload, _now_ms()),
+        )
+        # 删除该页旧块，重写剩余
+        self._conn.execute(
+            "DELETE FROM stroke_chunk WHERE page_id = ?", (page_id,))
+        if remaining:
+            chunks = _storage.chunk_strokes(page_id, remaining)
+            for c in chunks:
+                compressed = _compress.compress(c.data)
+                self._conn.execute(
+                    "INSERT INTO stroke_chunk (page_id, chunk_no, data, etag, version)"
+                    " VALUES (?, ?, ?, ?, 1)",
+                    (page_id, c.chunk_no, compressed, c.etag),
+                )
+        self._conn.execute(
+            "UPDATE page SET updated_at = ? WHERE id = ?", (_now_ms(), page_id)
+        )
+        self._conn.commit()
+        return [c.chunk_no for c in
+                (_storage.chunk_strokes(page_id, remaining) if remaining else [])]
+
     # ---- tag ----
 
     def add_tag(self, page_id: str, name: str) -> None:

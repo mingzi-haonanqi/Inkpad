@@ -9,6 +9,7 @@
 """
 import os
 import tempfile
+import time
 
 import pytest
 
@@ -157,3 +158,88 @@ def test_settings_kv(db):
     db.settings.set("theme", "dark")
     assert db.settings.get("theme") == "dark"
     assert db.settings.get("missing", "default") == "default"
+
+
+def test_delete_strokes_incremental(db):
+    """增量删除指定笔迹：过滤 → 重写块 → 重算 etag → 写 op_log。"""
+    nb = db.notebooks.create_notebook("笔记")
+    page = db.pages.create_page(nb["id"])
+
+    strokes = [_stroke(f"s{i:03d}", i * 10) for i in range(40)]  # 40 笔 → 2 块
+    db.pages.save_strokes(page["id"], strokes)
+    assert db.pages.chunk_etags(page["id"]) == \
+        [c.etag for c in chunk_strokes(page["id"], strokes)]
+
+    # 删除其中 5 笔（跨两个块）
+    to_delete = ["s002", "s010", "s020", "s030", "s039"]
+    affected = db.pages.delete_strokes(page["id"], to_delete)
+    assert len(affected) >= 1
+
+    # 读回后不再包含被删笔迹，且数量 = 40 - 5
+    loaded = db.pages.load_strokes(page["id"])
+    ids = {s.id for s in loaded}
+    assert len(loaded) == 35
+    assert ids.isdisjoint(to_delete)
+    for sid in ["s000", "s001", "s038"]:
+        assert sid in ids
+
+    # 重写后 etag 与纯计算一致（剩余 35 笔重新分块）
+    remaining = [s for s in strokes if s.id not in set(to_delete)]
+    assert db.pages.chunk_etags(page["id"]) == \
+        [c.etag for c in chunk_strokes(page["id"], remaining)]
+
+    # op_log 记录了 erase
+    ops = db.history.recent_ops(page["id"])
+    assert any(o["type"] == "erase" for o in ops)
+
+
+def test_delete_strokes_all(db):
+    """删除全部笔迹后，块清空，读回为空列表。"""
+    nb = db.notebooks.create_notebook("笔记")
+    page = db.pages.create_page(nb["id"])
+    strokes = [_stroke(f"s{i:03d}", i * 10) for i in range(10)]
+    db.pages.save_strokes(page["id"], strokes)
+
+    db.pages.delete_strokes(page["id"], [s.id for s in strokes])
+    assert db.pages.load_strokes(page["id"]) == []
+    assert db.pages.chunk_etags(page["id"]) == []
+
+
+def test_purge_deleted(db):
+    """purge_deleted 物理清理超过 30 天的墓碑，且级联删除子表。"""
+    nb = db.notebooks.create_notebook("笔记")
+    page = db.pages.create_page(nb["id"])
+    db.pages.save_strokes(page["id"], [_stroke("s001", 0)])
+    db.pages.save_strokes(page["id"], [_stroke("s002", 10)])
+
+    # 软删除，并伪造 deleted_at 为 31 天前
+    db.pages.delete_page(page["id"])
+    db.notebooks.delete_notebook(nb["id"])
+    old = int(time.time() * 1000) - 31 * 24 * 60 * 60 * 1000
+    db.conn.execute("UPDATE page SET deleted_at = ? WHERE id = ?",
+                    (old, page["id"]))
+    db.conn.execute("UPDATE notebook SET deleted_at = ? WHERE id = ?",
+                    (old, nb["id"]))
+    db.conn.commit()
+
+    # 清理
+    n = db.purge_deleted()
+    assert n >= 2  # notebook + page（page 级联删 stroke_chunk/page_meta）
+
+    # 墓碑行已物理消失
+    assert db.pages.list_pages(nb["id"], include_deleted=True) == []
+    assert db.notebooks.list_notebooks(include_deleted=True) == []
+    # 子表级联删除
+    assert db.conn.execute(
+        "SELECT COUNT(*) FROM stroke_chunk WHERE page_id = ?",
+        (page["id"],)).fetchone()[0] == 0
+
+
+def test_purge_deleted_keeps_recent(db):
+    """未超过 30 天的墓碑不被清理。"""
+    nb = db.notebooks.create_notebook("笔记")
+    db.notebooks.delete_notebook(nb["id"])  # deleted_at = 现在，未满 30 天
+
+    n = db.purge_deleted()
+    assert n == 0
+    assert len(db.notebooks.list_notebooks(include_deleted=True)) == 1

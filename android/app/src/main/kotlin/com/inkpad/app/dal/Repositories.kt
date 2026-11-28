@@ -91,9 +91,23 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     }
 
     override suspend fun deleteStrokes(pageId: String, strokeIds: List<String>, expectedRevision: Int): SaveResult {
-        // 删除笔迹 = 重写受影响块（Room 无逐块删除语义，业务层重建块）
-        // 简化：此处仅返回空结果，真实增量删除由 op_log + 重写实现。
-        return SaveResult(revision = expectedRevision + 1, affectedChunks = emptyList())
+        if (strokeIds.isEmpty()) return SaveResult(revision = expectedRevision + 1, affectedChunks = emptyList())
+        val toDelete = strokeIds.toSet()
+        // 读取全部块，解压解码出所有笔迹
+        val chunks = dao.loadChunks(pageId)
+        val all = chunks.flatMap { c -> StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)) }
+        val remaining = all.filter { it.id !in toDelete }
+        // 记录 op_log（erase）
+        val payload = strokeIds.joinToString("\u0000").toByteArray(Charsets.UTF_8)
+        db.historyDao().appendOp(OpLogEntity(pageId = pageId, type = "erase", payload = payload, createdAt = System.currentTimeMillis()))
+        // 清空该页旧块，重写剩余（重算 etag）
+        dao.clearChunks(pageId)
+        val rebuilt = StrokeStorage.chunkStrokes(pageId, remaining)
+        rebuilt.forEach { c ->
+            dao.upsertStrokeChunk(StrokeChunkEntity(pageId, c.chunkNo, ChunkCompress.compress(c.data), c.etag, 1))
+        }
+        dao.touchPage(pageId, System.currentTimeMillis())
+        return SaveResult(revision = expectedRevision + 1, affectedChunks = rebuilt.map { it.chunkNo })
     }
 
     override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {
@@ -203,6 +217,27 @@ class RoomSettingsRepository(private val db: InkpadDatabase) : SettingsRepositor
         val raw = dao.get("settings")
         return if (raw != null) SettingsDTO.fromJson(raw) else SettingsDTO.defaults()
     }
+}
+
+/** Room 版 StorageService（占用统计 / 软删除物理清理 / 缓存清理）。 */
+class RoomStorageService(private val db: InkpadDatabase) : StorageService {
+    private val dao get() = db.storageDao()
+
+    override suspend fun usage(): StorageUsageDTO = StorageUsageDTO(
+        strokesBytes = dao.strokeBytes(), backgroundBytes = 0, indexBytes = 0,
+        snapshotBytes = 0, cacheBytes = 0, availableBytes = 0,
+    )
+
+    override suspend fun purgeDeleted(): Int {
+        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        // 顺序：page → section → notebook，依赖外键 CASCADE 级联删除子表
+        var total = dao.purgeDeletedPages(cutoff)
+        total += dao.purgeDeletedSections(cutoff)
+        total += dao.purgeDeletedNotebooks(cutoff)
+        return total
+    }
+
+    override suspend fun clearCache(scope: String): Int = 0
 }
 
 // ---------------------------------------------------------------------------
