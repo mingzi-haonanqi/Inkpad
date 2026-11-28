@@ -1,7 +1,10 @@
 // 砚 Inkpad · 根构建脚本
 // 统一版本号，供 app 与各库模块复用。
 plugins {
-    // 版本在 app 模块声明；此处只做统一仓库与版本变量
+    id("com.android.application") version "8.2.2" apply false
+    id("com.android.library") version "8.2.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+    id("com.google.devtools.ksp") version "1.9.22-1.0.17" apply false
 }
 
 // 集中版本号（单点维护）

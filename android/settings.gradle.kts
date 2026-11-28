@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "Inkpad"
 include(":app")
+include(":canvas")
+include(":contract")
