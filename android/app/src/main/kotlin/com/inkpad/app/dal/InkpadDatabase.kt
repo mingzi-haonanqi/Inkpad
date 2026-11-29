@@ -9,6 +9,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.inkpad.app.dal.entity.*
 
@@ -28,7 +29,7 @@ import com.inkpad.app.dal.entity.*
         SnapshotEntity::class,
         KvEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class InkpadDatabase : RoomDatabase() {
@@ -44,6 +45,13 @@ abstract class InkpadDatabase : RoomDatabase() {
     companion object {
         const val NAME = "inkpad.db"
 
+        /** v1 → v2：op_log 增加 undone_at 墓碑列（undo/redo 持久游标）。 */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE op_log ADD COLUMN undone_at INTEGER")
+            }
+        }
+
         @Volatile
         private var INSTANCE: InkpadDatabase? = null
 
@@ -54,6 +62,7 @@ abstract class InkpadDatabase : RoomDatabase() {
                     InkpadDatabase::class.java,
                     NAME,
                 )
+                    .addMigrations(MIGRATION_1_2)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             // FTS5 虚拟表（unicode61 分词，中文子串检索见方案待决策项）

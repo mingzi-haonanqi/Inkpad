@@ -18,4 +18,5 @@ android {
 
 dependencies {
     implementation(project(":contract"))
+    testImplementation("junit:junit:4.13.2")
 }

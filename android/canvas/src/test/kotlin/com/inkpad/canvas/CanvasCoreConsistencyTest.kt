@@ -29,7 +29,7 @@ class CanvasCoreConsistencyTest {
         // 测试向量位于仓库根 contract-cases/canvas_core_cases.json。
         // 通过系统属性 contract.cases.path 注入绝对路径；未注入时回落相对路径。
         val path = System.getProperty("contract.cases.path")
-            ?: "../contract-cases/canvas_core_cases.json"
+            ?: "../../contract-cases/canvas_core_cases.json"
         val text = File(path).readText(Charsets.UTF_8)
         return JSONObject(text).getJSONArray("cases")
     }
@@ -1266,8 +1266,11 @@ class CanvasCoreConsistencyTest {
                 .map { toInkStroke(c.getJSONArray("strokes").getJSONObject(it)) }
             val r = Layout.layoutSelection(strokes, band = c.getDouble("band"), indentFirst = c.getBoolean("indent_first"))
             val exp = c.getJSONObject("expected")
-            assertEquals("笔迹 id 集合", exp.keySet().toSet(), r.mapping.keys)
-            for (sid in exp.keys()) {
+            val expKeys = mutableSetOf<String>()
+            val it = exp.keys()
+            while (it.hasNext()) expKeys.add(it.next())
+            assertEquals("笔迹 id 集合", expKeys, r.mapping.keys)
+            for (sid in expKeys) {
                 val epts = exp.getJSONArray(sid)
                 val got = r.mapping[sid]!!
                 assertEquals("$sid 点数", epts.length(), got.size)

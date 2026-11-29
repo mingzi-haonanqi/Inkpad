@@ -204,21 +204,23 @@ data class DerivedGraphicEntity(
             kind.hashCode()) + spec.hashCode()) + (rect?.contentHashCode() ?: 0)
 }
 
-/** op_log 表。 */
+/** op_log 表（append-only 操作日志，undo/redo 持久游标基于 undone_at 墓碑列）。 */
 @Entity(tableName = "op_log", indices = [Index(value = ["page_id"])])
 data class OpLogEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     @ColumnInfo(name = "page_id") val pageId: String,
     val type: String,                  // add | erase | lasso_transform | ...
-    val payload: ByteArray,            // protobuf before/after 差量
+    val payload: ByteArray,            // 完整笔迹序列化差量（before/after 可重放）
     @ColumnInfo(name = "created_at") val createdAt: Long = 0,
+    @ColumnInfo(name = "undone_at") val undoneAt: Long? = null,  // 非空 = 已撤销（墓碑游标）
 ) {
     override fun equals(other: Any?): Boolean =
         other is OpLogEntity && id == other.id && pageId == other.pageId && type == other.type &&
-            payload.contentEquals(other.payload) && createdAt == other.createdAt
+            payload.contentEquals(other.payload) && createdAt == other.createdAt &&
+            undoneAt == other.undoneAt
     override fun hashCode(): Int =
-        31 * (31 * (31 * (31 * id.hashCode() + pageId.hashCode()) + type.hashCode()) +
-            payload.contentHashCode()) + createdAt.hashCode()
+        31 * (31 * (31 * (31 * (31 * id.hashCode() + pageId.hashCode()) + type.hashCode()) +
+            payload.contentHashCode()) + createdAt.hashCode()) + (undoneAt?.hashCode() ?: 0)
 }
 
 /** snapshot 表。 */

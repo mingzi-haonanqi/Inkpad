@@ -99,6 +99,16 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
             )
         }
         dao.touchPage(pageId, System.currentTimeMillis())
+        // 记录 op_log（add 差量）：payload 存完整笔迹序列化，undo 据此精确删除、redo 据此重建
+        if (ink.isNotEmpty()) {
+            db.historyDao().appendOp(
+                OpLogEntity(
+                    pageId = pageId, type = "add",
+                    payload = OpPayload.encode(ink),
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+        }
         return SaveResult(revision = expectedRevision + 1, affectedChunks = chunks.map { it.chunkNo })
     }
 
@@ -108,10 +118,18 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
         // 读取全部块，解压解码出所有笔迹
         val chunks = dao.loadChunks(pageId)
         val all = chunks.flatMap { c -> StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)) }
+        val removed = all.filter { it.id in toDelete }
         val remaining = all.filter { it.id !in toDelete }
-        // 记录 op_log（erase）
-        val payload = strokeIds.joinToString("\u0000").toByteArray(Charsets.UTF_8)
-        db.historyDao().appendOp(OpLogEntity(pageId = pageId, type = "erase", payload = payload, createdAt = System.currentTimeMillis()))
+        // 记录 op_log（erase 差量）：payload 存被删笔迹的完整序列化，undo 据此恢复、redo 据此再删
+        if (removed.isNotEmpty()) {
+            db.historyDao().appendOp(
+                OpLogEntity(
+                    pageId = pageId, type = "erase",
+                    payload = OpPayload.encode(removed),
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+        }
         // 清空该页旧块，重写剩余（重算 etag）
         dao.clearChunks(pageId)
         val rebuilt = StrokeStorage.chunkStrokes(pageId, remaining)
@@ -165,17 +183,67 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
 /** Room 版 HistoryRepository。 */
 class RoomHistoryRepository(private val db: InkpadDatabase) : HistoryRepository {
     private val dao get() = db.historyDao()
+    private val pageDao get() = db.pageDao()
 
-    override suspend fun canUndo(pageId: String): Boolean = dao.recentOps(pageId, 1).isNotEmpty()
+    override suspend fun canUndo(pageId: String): Boolean = dao.lastUndoneOp(pageId) != null
 
-    override suspend fun undo(pageId: String): HistoryResult = HistoryResult(emptyList())
+    override suspend fun undo(pageId: String): HistoryResult {
+        val op = dao.lastUndoneOp(pageId) ?: return HistoryResult(emptyList())
+        val strokes = OpPayload.decode(op.payload)
+        when (op.type) {
+            // 撤销「add」= 删除这些笔迹；撤销「erase」= 恢复这些笔迹
+            "add" -> applyDelta(pageId, strokes, remove = true)
+            "erase" -> applyDelta(pageId, strokes, remove = false)
+            else -> return HistoryResult(emptyList())  // 暂不支持 transform 等类型
+        }
+        dao.markUndone(op.id, System.currentTimeMillis())
+        return HistoryResult(chunkNosOf(pageId))
+    }
 
-    override suspend fun redo(pageId: String): HistoryResult = HistoryResult(emptyList())
+    override suspend fun redo(pageId: String): HistoryResult {
+        val op = dao.lastRedoneOp(pageId) ?: return HistoryResult(emptyList())
+        val strokes = OpPayload.decode(op.payload)
+        when (op.type) {
+            // 重做「add」= 重新加回；重做「erase」= 再次删除
+            "add" -> applyDelta(pageId, strokes, remove = false)
+            "erase" -> applyDelta(pageId, strokes, remove = true)
+            else -> return HistoryResult(emptyList())
+        }
+        dao.markRedone(op.id)
+        return HistoryResult(chunkNosOf(pageId))
+    }
 
     override suspend fun listSnapshots(scope: String, targetId: String?): List<SnapshotDTO> =
         dao.listSnapshots(scope, targetId).map { it.toDto() }
 
-    override suspend fun restoreSnapshot(id: String): RestoreReport = RestoreReport(0, emptyList())
+    override suspend fun restoreSnapshot(id: String): RestoreReport {
+        // 快照 content 存于 snapshot.file_key（外部文件），当前端侧尚未接入文件存储。
+        // 仅能校验快照元数据存在性；真实还原依赖 BackupService（M2-2，暂未排期）。
+        val snap = dao.getSnapshot(id.toLongOrNull() ?: return RestoreReport(0, listOf("无效快照 ID")))
+            ?: return RestoreReport(0, listOf("快照不存在"))
+        return RestoreReport(0, listOf("快照还原依赖 BackupService（M2-2 未排期），当前仅校验元数据：$snap"))
+    }
+
+    /** 对整页笔迹应用 add/erase 差量并重写所有存储块，返回该页当前块号列表。 */
+    private suspend fun applyDelta(pageId: String, delta: List<InkStroke>, remove: Boolean) {
+        val chunks = pageDao.loadChunks(pageId)
+        val all = chunks.flatMap { c -> StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)) }
+        val ids = delta.map { it.id }.toSet()
+        val next = if (remove) all.filter { it.id !in ids } else {
+            // 恢复：合并 delta（按 id 去重，避免重复插入）
+            val existing = all.filter { it.id !in ids }
+            existing + delta
+        }
+        pageDao.clearChunks(pageId)
+        val rebuilt = StrokeStorage.chunkStrokes(pageId, next)
+        rebuilt.forEach { c ->
+            pageDao.upsertStrokeChunk(StrokeChunkEntity(pageId, c.chunkNo, ChunkCompress.compress(c.data), c.etag, 1))
+        }
+        pageDao.touchPage(pageId, System.currentTimeMillis())
+    }
+
+    private suspend fun chunkNosOf(pageId: String): List<Int> =
+        pageDao.loadChunks(pageId).map { it.chunkNo }
 }
 
 /** Room 版 SearchRepository。 */
@@ -188,14 +256,19 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
         if (q.isEmpty()) return PageOf(emptyList(), null)
         val hits = dao.search(q, 50).map {
             SearchHitDTO(
-                pageId = it.pageId, notebookId = "", notebookTitle = "", pageTitle = "",
+                pageId = it.pageId, notebookId = it.notebookId ?: "", notebookTitle = it.notebookTitle,
+                pageTitle = it.pageTitle,
                 kind = "recognized", snippet = it.snippet, score = it.conf,
             )
         }
         return PageOf(hits, null)
     }
 
-    override suspend fun emptyState(): EmptyStateDTO = EmptyStateDTO(emptyList(), emptyList())
+    override suspend fun emptyState(): EmptyStateDTO {
+        val recent = db.pageDao().recentPages(6).map { it.toMetaDto() }
+        val tags = db.pageDao().allTags()
+        return EmptyStateDTO(recent, tags)
+    }
 
     /** 索引页面识别文本（写入 page_index + 同步 FTS，中文 bigram 切分）。 */
     suspend fun indexPage(pageId: String, text: String, conf: Double = 0.0) {
@@ -238,10 +311,24 @@ class RoomSettingsRepository(private val db: InkpadDatabase) : SettingsRepositor
 class RoomStorageService(private val db: InkpadDatabase) : StorageService {
     private val dao get() = db.storageDao()
 
-    override suspend fun usage(): StorageUsageDTO = StorageUsageDTO(
-        strokesBytes = dao.strokeBytes(), backgroundBytes = 0, indexBytes = 0,
-        snapshotBytes = 0, cacheBytes = 0, availableBytes = 0,
-    )
+    override suspend fun usage(): StorageUsageDTO {
+        return StorageUsageDTO(
+            strokesBytes = dao.strokeBytes(),
+            backgroundBytes = dao.backgroundBytes(),
+            indexBytes = dao.indexBytes(),
+            snapshotBytes = dao.snapshotBytes(),
+            cacheBytes = dao.cacheBytes(),
+            availableBytes = availableBytes(),
+        )
+    }
+
+    /** 系统可用空间（应用数据分区，StatFs 实时计算）。 */
+    private fun availableBytes(): Long = try {
+        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        stat.availableBytes
+    } catch (e: Exception) {
+        0L
+    }
 
     override suspend fun purgeDeleted(): Int {
         val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
@@ -290,6 +377,49 @@ class RoomGraphicService(private val db: InkpadDatabase) : GraphicService {
 
     override suspend fun removeGraphic(pageId: String, sourceId: String) {
         dao.deleteGraphic(pageId, sourceId)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// op_log payload 编解码（完整笔迹差量，undo/redo 可精确重放）
+// ---------------------------------------------------------------------------
+//
+// 与 Python 参考（payload 仅存 id 列表）不同：为支持 add+erase 完整可撤销，
+// payload 存受影响笔迹的完整序列化（复用 StrokeStorage.encodeStroke/decodeStroke）。
+// 编码格式：4 字节大端 count + 逐笔 encodeStroke（每条自含长度）。
+
+private object OpPayload {
+    fun encode(strokes: List<InkStroke>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        // 4 字节大端笔迹数
+        val n = strokes.size
+        out.write((n shr 24) and 0xFF)
+        out.write((n shr 16) and 0xFF)
+        out.write((n shr 8) and 0xFF)
+        out.write(n and 0xFF)
+        strokes.forEach { out.write(StrokeStorage.encodeStroke(it)) }
+        return out.toByteArray()
+    }
+
+    fun decode(data: ByteArray): List<InkStroke> {
+        if (data.size < 4) return emptyList()
+        val n = ((data[0].toInt() and 0xFF) shl 24) or ((data[1].toInt() and 0xFF) shl 16) or
+            ((data[2].toInt() and 0xFF) shl 8) or (data[3].toInt() and 0xFF)
+        // 逐条解码（encodeStroke 自含长度：idLen 前缀 + 固定头 + point 数）
+        val result = ArrayList<InkStroke>(n)
+        var pos = 4
+        for (i in 0 until n) {
+            if (pos >= data.size) break
+            val s = StrokeStorage.decodeStroke(data.copyOfRange(pos, data.size)) ?: break
+            result.add(s)
+            pos += encodedLen(s)
+        }
+        return result
+    }
+
+    private fun encodedLen(s: InkStroke): Int {
+        val idLen = s.id.toByteArray(Charsets.UTF_8).size
+        return 1 + idLen + 1 + 4 + 4 + 8 + 2 + s.points.size * 8
     }
 }
 

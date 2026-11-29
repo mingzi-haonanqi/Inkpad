@@ -114,6 +114,14 @@ interface PageDao {
     // 增量删除辅助：物理删除该页全部块（deleteStrokes 重写前清空）
     @Query("DELETE FROM stroke_chunk WHERE page_id = :id")
     suspend fun clearChunks(id: String)
+
+    // emptyState 辅助：最近更新的页面（跨笔记本，未删除）
+    @Query("SELECT * FROM page WHERE deleted_at IS NULL ORDER BY updated_at DESC LIMIT :limit")
+    suspend fun recentPages(limit: Int): List<PageEntity>
+
+    // emptyState 辅助：所有标签名（去重）
+    @Query("SELECT DISTINCT name FROM tag ORDER BY name")
+    suspend fun allTags(): List<String>
 }
 
 /** op_log / snapshot 访问（撤销/重做持久化栈）。 */
@@ -125,11 +133,31 @@ interface HistoryDao {
     @Query("SELECT * FROM op_log WHERE page_id = :id ORDER BY id DESC LIMIT :limit")
     suspend fun recentOps(id: String, limit: Int): List<OpLogEntity>
 
+    /** 最近一条「未撤销」的操作（undo 栈顶）。undone_at IS NULL。 */
+    @Query("SELECT * FROM op_log WHERE page_id = :id AND undone_at IS NULL ORDER BY id DESC LIMIT 1")
+    suspend fun lastUndoneOp(id: String): OpLogEntity?
+
+    /** 最近一条「已撤销」的操作（redo 栈顶）。undone_at IS NOT NULL。 */
+    @Query("SELECT * FROM op_log WHERE page_id = :id AND undone_at IS NOT NULL ORDER BY id DESC LIMIT 1")
+    suspend fun lastRedoneOp(id: String): OpLogEntity?
+
+    @Query("UPDATE op_log SET undone_at = :ts WHERE id = :id")
+    suspend fun markUndone(id: Long, ts: Long)
+
+    @Query("UPDATE op_log SET undone_at = NULL WHERE id = :id")
+    suspend fun markRedone(id: Long)
+
+    @Query("SELECT * FROM op_log WHERE id = :id")
+    suspend fun getOp(id: Long): OpLogEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun addSnapshot(snap: SnapshotEntity): Long
 
     @Query("SELECT * FROM snapshot WHERE scope = :scope AND (:target IS NULL OR target_id = :target) ORDER BY id DESC")
     suspend fun listSnapshots(scope: String, target: String?): List<SnapshotEntity>
+
+    @Query("SELECT * FROM snapshot WHERE id = :id")
+    suspend fun getSnapshot(id: Long): SnapshotEntity?
 }
 
 /** page_index 访问（识别索引 + FTS）。 */
@@ -152,13 +180,26 @@ interface SearchDao {
     @SkipQueryVerification
     @Query(
         "SELECT pi.page_id AS pageId, pi.conf AS conf, " +
-        "snippet(page_fts, 0, '<b>', '</b>', '...', 12) AS snippet " +
+        "snippet(page_fts, 0, '<b>', '</b>', '...', 12) AS snippet, " +
+        "pg.notebook_id AS notebookId, " +
+        "COALESCE(nb.title, '') AS notebookTitle, " +
+        "COALESCE(pm.title, '') AS pageTitle " +
         "FROM page_fts JOIN page_index pi ON pi.rowid = page_fts.rowid " +
+        "LEFT JOIN page pg ON pg.id = pi.page_id " +
+        "LEFT JOIN notebook nb ON nb.id = pg.notebook_id " +
+        "LEFT JOIN page_meta pm ON pm.page_id = pi.page_id " +
         "WHERE page_fts MATCH :query ORDER BY bm25(page_fts) LIMIT :limit"
     )
     suspend fun search(query: String, limit: Int): List<SearchHit>
 
-    data class SearchHit(val pageId: String, val conf: Double, val snippet: String?)
+    data class SearchHit(
+        val pageId: String,
+        val conf: Double,
+        val snippet: String?,
+        val notebookId: String?,
+        val notebookTitle: String,
+        val pageTitle: String,
+    )
 }
 
 /** kv 访问（schema_version / 设置）。 */
@@ -202,4 +243,20 @@ interface StorageDao {
 
     @Query("SELECT COALESCE(SUM(length(data)), 0) FROM stroke_chunk")
     suspend fun strokeBytes(): Long
+
+    // 页面索引表占用（page_index 的 text + boxes）
+    @Query("SELECT COALESCE(SUM(length(text) + COALESCE(length(boxes), 0)), 0) FROM page_index")
+    suspend fun indexBytes(): Long
+
+    // 快照表占用（size 列累计）
+    @Query("SELECT COALESCE(SUM(size), 0) FROM snapshot")
+    suspend fun snapshotBytes(): Long
+
+    // op_log 历史日志占用
+    @Query("SELECT COALESCE(SUM(length(payload)), 0) FROM op_log")
+    suspend fun cacheBytes(): Long
+
+    // 背景资源占用（page.background 非空字节，TEXT 存 key/url）
+    @Query("SELECT COALESCE(SUM(length(background)), 0) FROM page WHERE background IS NOT NULL")
+    suspend fun backgroundBytes(): Long
 }
