@@ -12,6 +12,7 @@ class InMemoryPageRepository : PageRepository {
     private val strokes = LinkedHashMap<String, MutableList<StrokeDTO>>()
     private val revisions = HashMap<String, Int>()
     private val textBlocks = LinkedHashMap<String, MutableList<TextBlockDTO>>()
+    private val deletedPages = LinkedHashMap<String, PageMetaDTO>()
 
     override suspend fun listPages(
         notebookId: String,
@@ -22,6 +23,36 @@ class InMemoryPageRepository : PageRepository {
             .filter { it.notebookId == notebookId }
             .sortedBy { it.id }
         return PageOf(items.take(limit), null)
+    }
+
+    override suspend fun createPage(notebookId: String, layout: PageLayoutDTO, sectionId: String?): PageMetaDTO {
+        val id = "p-${pages.size + 1}"
+        val meta = PageMetaDTO(id = id, notebookId = notebookId, title = "页面", revision = 0, layout = layout)
+        pages[id] = meta
+        return meta
+    }
+
+    override suspend fun reorderPages(notebookId: String, orderedIds: List<String>) {
+        // 内存假实现按插入顺序排序，无需真实重排；保留顺序语义即可
+    }
+
+    override suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO {
+        val meta = pages[pageId] ?: throw DomainError.NotFound("page", pageId)
+        val moved = meta.copy(notebookId = targetNotebookId)
+        pages[pageId] = moved
+        return moved
+    }
+
+    override suspend fun deletePage(pageId: String) {
+        val meta = pages[pageId] ?: throw DomainError.NotFound("page", pageId)
+        deletedPages[pageId] = meta
+        pages.remove(pageId)
+    }
+
+    override suspend fun restorePage(pageId: String): PageMetaDTO {
+        val meta = deletedPages.remove(pageId) ?: throw DomainError.NotFound("page", pageId)
+        pages[pageId] = meta
+        return meta
     }
 
     override suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO> {
@@ -48,7 +79,8 @@ class InMemoryPageRepository : PageRepository {
         existing.addAll(strokes)
         val next = current + 1
         revisions[pageId] = next
-        return SaveResult(next, listOf(existing.size / 512))
+        // affectedChunks = 传输块号列表（≤512 笔/块），与 DAL 真实实现语义一致
+        return SaveResult(next, transferChunkNos(existing.size))
     }
 
     override suspend fun deleteStrokes(
@@ -69,7 +101,13 @@ class InMemoryPageRepository : PageRepository {
         strokes[pageId] = kept.toMutableList()
         val next = current + 1
         revisions[pageId] = next
-        return SaveResult(next, listOf(kept.size / 512))
+        return SaveResult(next, transferChunkNos(kept.size))
+    }
+
+    /** 传输块号 = [0, ceil(n/512))，与 StrokeStorage.transferChunkCount 对齐。 */
+    private fun transferChunkNos(strokeCount: Int): List<Int> {
+        if (strokeCount <= 0) return emptyList()
+        return (0 until ((strokeCount + 511) / 512)).toList()
     }
 
     override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {

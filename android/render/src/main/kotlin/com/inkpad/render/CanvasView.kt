@@ -6,12 +6,25 @@
 package com.inkpad.render
 
 import com.inkpad.canvas.CanvasPoint
+import com.inkpad.canvas.StrokeStorage
 import com.inkpad.contract.PageRepository
+import com.inkpad.contract.PointBuffer
+import com.inkpad.contract.RectI
 import com.inkpad.contract.StrokeDTO
+import com.inkpad.contract.StrokeTool
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /** 单帧渲染预算（前端 9）：8.3ms @120Hz。 */
 object RenderBudget {
     const val FRAME_BUDGET_MS = 8.3
+}
+
+/** 落库失败回调（渲染层不回退已上屏笔迹，仅上报）。 */
+fun interface SaveFailureListener {
+    fun onSaveFailed(strokeId: String, error: Throwable)
 }
 
 /** OverlayLayer：离屏纹理，仅承载「未完成笔画」，抬笔后清空。 */
@@ -73,6 +86,13 @@ class TileLayer {
     private data class BBox(val x: Int, val y: Int, val maxX: Int, val maxY: Int)
 }
 
+/** 当前笔迹上下文（落库时组装 StrokeDTO 所需）。 */
+data class StrokeConfig(
+    val tool: StrokeTool = StrokeTool.PEN,
+    val color: String = "#000000FF",
+    val baseWidthMm: Double = 0.5,
+)
+
 /** CanvasView：视口变换、tile 调度、overlay 管理（渲染层入口）。 */
 class CanvasView(
     private val pageRepository: PageRepository,
@@ -82,8 +102,18 @@ class CanvasView(
     val overlay = OverlayLayer()
     val tileLayer = TileLayer()
 
+    /** 当前笔迹配置，书写期间由上层（手势控制器）下发。 */
+    var strokeConfig: StrokeConfig = StrokeConfig()
+
+    /** 落库失败回调（可选），不回退已上屏笔迹。 */
+    var saveFailureListener: SaveFailureListener? = null
+
     private var revision = 0
     private var frameStartNanos = 0L
+    private var strokeSeq = 0L
+
+    /** 落库协程作用域（独立于 UI，写入不阻塞下一笔）。 */
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** 每帧入口：接收输入点，预算超限先降级（跳过预测）再丢帧。 */
     fun onFrame(points: List<CanvasPoint>, predicted: CanvasPoint?) {
@@ -104,10 +134,52 @@ class CanvasView(
 
     /** 落库分批：≤64 笔/批，异步执行；失败不回退已上屏笔迹。 */
     private fun enqueueSave(points: List<CanvasPoint>) {
-        // 调度骨架：points 组装为 StrokeDTO 后分批 saveStrokes。
-        // 渲染层不感知 protobuf/SQL（D4），只构造契约 DTO 并调用仓储接口。
-        // 失败仅记录，不回退 overlay 已清空的笔迹（已烘焙进 tile）。
+        if (points.isEmpty()) return
+        val strokeId = buildStrokeId()
+        val dto = buildStroke(strokeId, points)
+        saveScope.launch {
+            try {
+                val result = pageRepository.saveStrokes(pageId, listOf(dto), revision)
+                revision = result.revision
+            } catch (e: Throwable) {
+                // 失败仅上报，不回退 overlay 已清空的笔迹（已烘焙进 tile）
+                saveFailureListener?.onSaveFailed(strokeId, e)
+            }
+        }
     }
+
+    /** 组装完整 StrokeDTO（渲染层不感知 protobuf/SQL，只构造契约 DTO）。 */
+    private fun buildStroke(id: String, points: List<CanvasPoint>): StrokeDTO {
+        val packed = StrokeStorage.packPointBuffer(points)
+        val box = boundingBox(points)
+        return StrokeDTO(
+            id = id,
+            tool = strokeConfig.tool,
+            color = strokeConfig.color,
+            baseWidthMm = strokeConfig.baseWidthMm,
+            bbox = RectI(box.x, box.y, box.maxX - box.x, box.maxY - box.y),
+            points = PointBuffer(packed),
+            createdAt = System.currentTimeMillis(),
+        )
+    }
+
+    /** 笔迹 id：pageId + 单调序号（ULID 由 DAL 层生成，此处仅需页面内唯一）。 */
+    private fun buildStrokeId(): String = "$pageId-s${strokeSeq++}"
+
+    private fun boundingBox(points: List<CanvasPoint>): BBox {
+        val first = points.first()
+        var minX = first.x; var minY = first.y
+        var maxX = first.x; var maxY = first.y
+        for (p in points) {
+            if (p.x < minX) minX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.x > maxX) maxX = p.x
+            if (p.y > maxY) maxY = p.y
+        }
+        return BBox(minX, minY, maxX, maxY)
+    }
+
+    private data class BBox(val x: Int, val y: Int, val maxX: Int, val maxY: Int)
 
     private fun elapsedMs(): Double {
         return (System.nanoTime() - frameStartNanos) / 1_000_000.0

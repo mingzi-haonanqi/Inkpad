@@ -36,6 +36,7 @@ ksp {
 dependencies {
     implementation(project(":canvas"))
     implementation(project(":contract"))
+    implementation(project(":render"))
 
     // Room
     implementation("androidx.room:room-runtime:2.6.1")

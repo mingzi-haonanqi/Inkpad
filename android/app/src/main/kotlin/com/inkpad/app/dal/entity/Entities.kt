@@ -174,6 +174,8 @@ data class TextBlockEntity(
     val y: Double,
     val width: Double? = null,
     @ColumnInfo(name = "font_style") val fontStyle: String? = null,
+    @ColumnInfo(name = "font_size_mm") val fontSizeMm: Double? = null,
+    val color: String? = null,           // #RRGGBBAA
     @ColumnInfo(name = "created_at") val createdAt: Long = 0,
 )
 

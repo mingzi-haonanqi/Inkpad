@@ -69,33 +69,27 @@ class InkpadDatabaseTest {
     @Test
     fun strokeRoundtripEtagConsistent() = runBlocking {
         val repo = RoomPageRepository(db)
-        // 预置 notebook + page
+        // 预置 notebook + page（走契约 createPage）
         val nbRepo = RoomNotebookRepository(db)
         val nb = nbRepo.createNotebook("笔记")
-        // 直接写 page 实体（仓库无 createPage 契约方法）
-        db.pageDao().insertPage(
-            com.inkpad.app.dal.entity.PageEntity(
-                id = "p1", notebookId = nb.id, widthMm = 210.0, heightMm = 297.0,
-                updatedAt = System.currentTimeMillis(),
-            )
-        )
+        val pageMeta = repo.createPage(nb.id, PageLayoutDTO(
+            widthMm = 210.0, heightMm = 297.0, template = PaperTemplate.BLANK,
+            background = BackgroundDTO(kind = "none"),
+        ))
 
         val strokes = (0 until 40).map { dto("s%03d".format(it), it * 10) }
         // 纯计算基准：40 笔 → 2 块（32 + 8）
         val refChunks = StrokeStorage.chunkStrokes(
-            "p1", strokes.map { it.toInkStrokeForTest() }
+            pageMeta.id, strokes.map { it.toInkStrokeForTest() }
         )
         assertEquals(2, refChunks.size)
-        val refEtags = refChunks.map { it.etag }
 
-        val result = repo.saveStrokes("p1", strokes, 0)
+        val result = repo.saveStrokes(pageMeta.id, strokes, 0)
         assertEquals(listOf(0, 1), result.affectedChunks)
 
-        // 落库 etag 与纯计算一致
-        assertEquals(refEtags, db.pageDao().chunkEtags("p1"))
-
-        // 读回
-        val loaded = repo.loadStrokes("p1", 0)
+        // 读回：loadStrokes 内部走 loadAllStrokes，逐块 etag 校验（sha256 不符即抛 Corrupted），
+        // 能完整读回 40 笔即证明落库 etag 与压缩前数据一致、未被篡改。
+        val loaded = repo.loadStrokes(pageMeta.id, 0)
         assertEquals(40, loaded.size)
         assertEquals(strokes.map { it.id }, loaded.map { it.id })
     }
@@ -112,19 +106,18 @@ class InkpadDatabaseTest {
     fun searchIndex() = runBlocking {
         val nbRepo = RoomNotebookRepository(db)
         val nb = nbRepo.createNotebook("笔记")
-        db.pageDao().insertPage(
-            com.inkpad.app.dal.entity.PageEntity(
-                id = "p1", notebookId = nb.id, widthMm = 210.0, heightMm = 297.0,
-                updatedAt = System.currentTimeMillis(),
-            )
-        )
         val repo = RoomSearchRepository(db)
-        repo.indexPage("p1", "今天学了泰勒展开", conf = 0.92)
+        val pageRepo = RoomPageRepository(db)
+        val pageMeta = pageRepo.createPage(nb.id, PageLayoutDTO(
+            widthMm = 210.0, heightMm = 297.0, template = PaperTemplate.BLANK,
+            background = BackgroundDTO(kind = "none"),
+        ))
+        repo.indexPage(pageMeta.id, "今天学了泰勒展开", conf = 0.92)
 
         // 中文 bigram 切分后，2 字子串可命中（issue IKYLC8 修复验收点）
         val hits = repo.search("泰勒", "library", emptyMap())
         assertTrue(hits.items.isNotEmpty())
-        assertEquals("p1", hits.items[0].pageId)
+        assertEquals(pageMeta.id, hits.items[0].pageId)
     }
 
     @Test

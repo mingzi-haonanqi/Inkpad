@@ -120,7 +120,7 @@ data class SectionDTO(
 /** 笔记本仓储契约（契约 4.1）。 */
 interface NotebookRepository {
     /** 列表变更推送（契约 4.1 为 Flow；此处以快照返回，平台层用观察者实现推送）。 */
-    fun observeNotebooks(): List<NotebookDTO>
+    suspend fun observeNotebooks(): List<NotebookDTO>
 
     /** 一次性读取，含每本页数。 */
     suspend fun listNotebooks(): List<NotebookDTO>
@@ -142,6 +142,12 @@ interface NotebookRepository {
 
     /** 列出某笔记本的分区（按 sortIndex）。 */
     suspend fun listSections(notebookId: String): List<SectionDTO>
+
+    /** 新建分区，默认排序在该笔记本分区末尾。 */
+    suspend fun createSection(notebookId: String, title: String): SectionDTO
+
+    /** 软删除分区（页面 section_id 置 NULL，不删页面）。 */
+    suspend fun deleteSection(id: String)
 }
 
 /** 背景资源（契约 3.1 BackgroundDTO）。kind: none/pdf/image。 */
@@ -166,6 +172,7 @@ data class PageMetaDTO(
     val notebookId: String,
     val title: String,
     val revision: Int,
+    val tags: List<String> = emptyList(),
     val layout: PageLayoutDTO = PageLayoutDTO(
         widthMm = 210.0, heightMm = 297.0,
         template = PaperTemplate.BLANK,
@@ -242,6 +249,21 @@ interface PageRepository {
         cursor: String?,
         limit: Int = 50,
     ): PageOf<PageMetaDTO>
+
+    /** 新建页面（契约 4.2）。layout 指定纸张与背景，背景在同一事务内登记。 */
+    suspend fun createPage(notebookId: String, layout: PageLayoutDTO, sectionId: String? = null): PageMetaDTO
+
+    /** 同笔记本内重排序（契约 4.2 reorderPages）。 */
+    suspend fun reorderPages(notebookId: String, orderedIds: List<String>)
+
+    /** 跨本移动（契约 4.2 movePage），保留 page.id。 */
+    suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO
+
+    /** 软删除页面（契约 4.2 deletePage），可从快照恢复。 */
+    suspend fun deletePage(pageId: String)
+
+    /** 恢复软删除页面（契约 4.2 restorePage）。 */
+    suspend fun restorePage(pageId: String): PageMetaDTO
 
     suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO>
 

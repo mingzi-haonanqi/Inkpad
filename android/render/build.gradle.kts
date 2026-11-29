@@ -20,4 +20,5 @@ android {
 dependencies {
     implementation(project(":canvas"))
     implementation(project(":contract"))
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 }

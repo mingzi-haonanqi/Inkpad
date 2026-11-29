@@ -15,10 +15,13 @@ import com.inkpad.app.dal.entity.*
 class RoomNotebookRepository(private val db: InkpadDatabase) : NotebookRepository {
     private val dao get() = db.notebookDao()
 
-    override fun observeNotebooks(): List<NotebookDTO> = emptyList() // 平台层用 Flow 推送，见契约注释
+    override suspend fun observeNotebooks(): List<NotebookDTO> = listNotebooksSync()
 
-    override suspend fun listNotebooks(): List<NotebookDTO> =
-        dao.listNotebooks().map { it.toDto(0) }
+    override suspend fun listNotebooks(): List<NotebookDTO> = listNotebooksSync()
+
+    /** 一次性读取（含每本页数）。observe 语义在契约中已注明「以快照返回」。 */
+    private suspend fun listNotebooksSync(): List<NotebookDTO> =
+        dao.listNotebooks().map { it.toDto(dao.pageCount(it.id)) }
 
     override suspend fun createNotebook(title: String): NotebookDTO {
         val now = System.currentTimeMillis()
@@ -33,7 +36,7 @@ class RoomNotebookRepository(private val db: InkpadDatabase) : NotebookRepositor
 
     override suspend fun renameNotebook(id: String, title: String): NotebookDTO {
         dao.renameNotebook(id, title.ifBlank { "未命名笔记本" }, System.currentTimeMillis())
-        return dao.getNotebook(id)?.toDto(0) ?: throw DomainError.NotFound("notebook", id)
+        return dao.getNotebook(id)?.toDto(dao.pageCount(id)) ?: throw DomainError.NotFound("notebook", id)
     }
 
     override suspend fun reorderNotebooks(orderedIds: List<String>) {
@@ -48,11 +51,25 @@ class RoomNotebookRepository(private val db: InkpadDatabase) : NotebookRepositor
 
     override suspend fun restoreNotebook(id: String): NotebookDTO {
         dao.restoreNotebook(id)
-        return dao.getNotebook(id)?.toDto(0) ?: throw DomainError.NotFound("notebook", id)
+        return dao.getNotebook(id)?.toDto(dao.pageCount(id)) ?: throw DomainError.NotFound("notebook", id)
     }
 
     override suspend fun listSections(notebookId: String): List<SectionDTO> =
         dao.listSections(notebookId).map { it.toDto() }
+
+    override suspend fun createSection(notebookId: String, title: String): SectionDTO {
+        val sort = dao.maxSectionSort(notebookId) + 1000
+        val sec = SectionEntity(
+            id = Ulid.new(), notebookId = notebookId,
+            title = title.ifBlank { "未命名分区" }, sortIndex = sort,
+        )
+        dao.insertSection(sec)
+        return sec.toDto()
+    }
+
+    override suspend fun deleteSection(id: String) {
+        dao.softDeleteSection(id, System.currentTimeMillis())
+    }
 }
 
 /** Room 版 PageRepository。 */
@@ -61,7 +78,47 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
 
     override suspend fun listPages(notebookId: String, cursor: String?, limit: Int): PageOf<PageMetaDTO> {
         val pages = dao.listPages(notebookId)
-        return PageOf(pages.map { it.toMetaDto() }, null)
+        // cursor 为该笔记本内 sort_index 游标（契约 2.3 分页），limit 生效
+        val filtered = if (cursor == null) pages else pages.filter { it.sortIndex > (cursor.toLongOrNull() ?: 0L) }
+        val page = filtered.take(limit)
+        val nextCursor = if (page.size < filtered.size) page.last().sortIndex.toString() else null
+        return PageOf(page.map { it.toMetaDto(db.pageDao().getPageMeta(it.id), db.pageDao().listPageTags(it.id)) }, nextCursor)
+    }
+
+    override suspend fun createPage(notebookId: String, layout: PageLayoutDTO, sectionId: String?): PageMetaDTO {
+        val now = System.currentTimeMillis()
+        val sort = dao.maxPageSort(notebookId) + 1000
+        val page = PageEntity(
+            id = Ulid.new(), notebookId = notebookId, sectionId = sectionId,
+            sortIndex = sort, widthMm = layout.widthMm, heightMm = layout.heightMm,
+            template = layout.template.name.lowercase(),
+            background = layout.background.assetUrl, bgKind = layout.background.kind,
+            updatedAt = now,
+        )
+        dao.insertPage(page)
+        dao.insertPageMeta(PageMetaEntity(pageId = page.id, title = "页面"))
+        return page.toMetaDto(dao.getPageMeta(page.id), dao.listPageTags(page.id))
+    }
+
+    override suspend fun reorderPages(notebookId: String, orderedIds: List<String>) {
+        orderedIds.forEachIndexed { i, id -> dao.setPageSort(id, (i + 1) * 1000L) }
+    }
+
+    override suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO {
+        dao.getPage(pageId) ?: throw DomainError.NotFound("page", pageId)
+        dao.movePage(pageId, targetNotebookId, null, index.toLong())
+        return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
+            ?: throw DomainError.NotFound("page", pageId)
+    }
+
+    override suspend fun deletePage(pageId: String) {
+        dao.softDeletePage(pageId, System.currentTimeMillis())
+    }
+
+    override suspend fun restorePage(pageId: String): PageMetaDTO {
+        dao.restorePage(pageId)
+        return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
+            ?: throw DomainError.NotFound("page", pageId)
     }
 
     override suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO> {
@@ -143,13 +200,23 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {
         patch.title?.let { dao.setPageTitle(pageId, it) }
         patch.star?.let { dao.setPageStar(pageId, if (it) 1 else 0) }
-        return dao.getPage(pageId)?.toMetaDto() ?: throw DomainError.NotFound("page", pageId)
+        patch.tags?.let { tags ->
+            // 全量替换该页标签（契约 4.2 tags 字段）
+            dao.clearPageTags(pageId)
+            tags.distinctBy { it.lowercase() }.forEach { name ->
+                val tag = dao.findTag(name) ?: TagEntity(Ulid.new(), name).also { dao.insertTag(it) }
+                dao.insertPageTag(PageTagEntity(pageId, tag.id))
+            }
+        }
+        return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
+            ?: throw DomainError.NotFound("page", pageId)
     }
 
     override suspend fun backgroundUrl(pageId: String): String? = dao.getPage(pageId)?.background
 
     override suspend fun loadPage(pageId: String): PageContentDTO {
-        val meta = dao.getPage(pageId)?.toMetaDto() ?: throw DomainError.NotFound("page", pageId)
+        val meta = dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
+            ?: throw DomainError.NotFound("page", pageId)
         val blocks = dao.listTextBlocks(pageId).map { it.toDto() }
         // chunkCount 为传输块数 = ceil(strokeCount / 512)（契约 3.1），
         // 必须用「笔迹数」而非「文本块数」计算。
@@ -164,7 +231,8 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
         val e = TextBlockEntity(
             id = block.id.ifEmpty { Ulid.new() }, pageId = pageId, content = block.text,
             x = block.rect.x.toDouble(), y = block.rect.y.toDouble(),
-            width = block.rect.w.toDouble(), createdAt = System.currentTimeMillis(),
+            width = block.rect.w.toDouble(), fontSizeMm = block.fontSizeMm, color = block.color,
+            createdAt = System.currentTimeMillis(),
         )
         dao.upsertTextBlock(e)
         return e.toDto()
@@ -217,11 +285,12 @@ class RoomHistoryRepository(private val db: InkpadDatabase) : HistoryRepository 
         dao.listSnapshots(scope, targetId).map { it.toDto() }
 
     override suspend fun restoreSnapshot(id: String): RestoreReport {
-        // 快照 content 存于 snapshot.file_key（外部文件），当前端侧尚未接入文件存储。
-        // 仅能校验快照元数据存在性；真实还原依赖 BackupService（M2-2，暂未排期）。
-        val snap = dao.getSnapshot(id.toLongOrNull() ?: return RestoreReport(0, listOf("无效快照 ID")))
-            ?: return RestoreReport(0, listOf("快照不存在"))
-        return RestoreReport(0, listOf("快照还原依赖 BackupService（M2-2 未排期），当前仅校验元数据：$snap"))
+        // 快照 content 存于 snapshot.file_key（外部文件），真实还原依赖 BackupService（M2-2 未排期）。
+        // 此处仅校验元数据存在性；文件存储未接入，显式抛出 Unsupported（与 BackupService 一致），
+        // 避免返回假的 restored=0 误导前端。
+        dao.getSnapshot(id.toLongOrNull() ?: throw DomainError.NotFound("snapshot", id))
+            ?: throw DomainError.NotFound("snapshot", id)
+        throw DomainError.Unsupported("snapshot-restore")
     }
 
     /** 对整页笔迹应用 add/erase 差量并重写所有存储块，返回该页当前块号列表。 */
@@ -254,7 +323,11 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
         // 查询串 bigram 切分（issue IKYLC8），与写入 token 同构
         val q = Bigram.tokenize(query)
         if (q.isEmpty()) return PageOf(emptyList(), null)
-        val hits = dao.search(q, 50).map {
+        // scope = 检索范围（library / notebook / page）；filters 可含 notebookId 精确过滤。
+        // 当前索引仅覆盖识别文本（recognized 通道），metadata 通道属待排期能力（Python 参考同样单通道）。
+        val notebookId = filters["notebookId"]?.takeIf { it.isNotBlank() }
+            ?: if (scope == "notebook" || scope == "page") filters["id"]?.takeIf { it.isNotBlank() } else null
+        val hits = dao.search(q, 50, notebookId).map {
             SearchHitDTO(
                 pageId = it.pageId, notebookId = it.notebookId ?: "", notebookTitle = it.notebookTitle,
                 pageTitle = it.pageTitle,
@@ -265,7 +338,7 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
     }
 
     override suspend fun emptyState(): EmptyStateDTO {
-        val recent = db.pageDao().recentPages(6).map { it.toMetaDto() }
+        val recent = db.pageDao().recentPages(6).map { it.toMetaDto(db.pageDao().getPageMeta(it.id), db.pageDao().listPageTags(it.id)) }
         val tags = db.pageDao().allTags()
         return EmptyStateDTO(recent, tags)
     }
@@ -339,7 +412,13 @@ class RoomStorageService(private val db: InkpadDatabase) : StorageService {
         return total
     }
 
-    override suspend fun clearCache(scope: String): Int = 0
+    override suspend fun clearCache(scope: String): Int {
+        // 清可再生缓存：识别索引（可重建）+ 已撤销的历史日志（不再参与 undo/redo）。
+        // scope 为 "all" 时清全部索引；否则按笔记本过滤。
+        var cleared = dao.clearIndexCache(scope)
+        cleared += dao.clearUndoneOps()
+        return cleared
+    }
 }
 
 /** Room 版 BackupService（M2-2 .inkpad 备份包，暂未排期，显式抛出 Unsupported）。 */
@@ -367,7 +446,8 @@ class RoomRecognizeService(private val db: InkpadDatabase) : RecognizeService {
 class RoomGraphicService(private val db: InkpadDatabase) : GraphicService {
     private val dao get() = db.graphicDao()
 
-    override suspend fun detectOnly(pageId: String, sourceId: String): Boolean = false
+    override suspend fun detectOnly(pageId: String, sourceId: String): Boolean =
+        throw DomainError.Unsupported("graphic-detect")
 
     override suspend fun detectAndGenerate(pageId: String, sourceId: String, kind: GraphicKind) =
         throw DomainError.Unsupported("graphic-generate")
@@ -435,13 +515,23 @@ private fun NotebookEntity.toDto(pageCount: Int): NotebookDTO = NotebookDTO(
 private fun SectionEntity.toDto(): SectionDTO =
     SectionDTO(id = id, notebookId = notebookId, title = title, sortIndex = sortIndex.toInt())
 
-private fun PageEntity.toMetaDto(): PageMetaDTO = PageMetaDTO(
-    id = id, notebookId = notebookId, title = "页面", revision = 0,
+private fun PageEntity.toMetaDto(meta: PageMetaEntity?, tags: List<String> = emptyList()): PageMetaDTO = PageMetaDTO(
+    id = id,
+    notebookId = notebookId,
+    title = meta?.title ?: "页面",
+    revision = 0,
+    tags = tags,
+    layout = PageLayoutDTO(
+        widthMm = widthMm,
+        heightMm = heightMm,
+        template = PaperTemplate.parse(template ?: "blank"),
+        background = BackgroundDTO(kind = bgKind ?: "none", assetUrl = background),
+    ),
 )
 
 private fun TextBlockEntity.toDto(): TextBlockDTO = TextBlockDTO(
     id = id, rect = RectI(x.toInt(), y.toInt(), (width ?: 0.0).toInt(), 0), text = content,
-    fontSizeMm = 0.0, color = "#000000FF",
+    fontSizeMm = fontSizeMm ?: 0.0, color = color ?: "#000000FF",
 )
 
 private fun SnapshotEntity.toDto(): SnapshotDTO = SnapshotDTO(

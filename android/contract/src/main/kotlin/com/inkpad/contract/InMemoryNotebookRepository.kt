@@ -9,8 +9,10 @@ class InMemoryNotebookRepository : NotebookRepository {
 
     private val notebooks = LinkedHashMap<String, NotebookDTO>()
     private val sections = LinkedHashMap<String, MutableList<SectionDTO>>()
+    // 软删除墓碑：deleted 集合记录已删除的 notebook，restore 从中恢复
+    private val deleted = LinkedHashMap<String, NotebookDTO>()
 
-    override fun observeNotebooks(): List<NotebookDTO> = sorted()
+    override suspend fun observeNotebooks(): List<NotebookDTO> = sorted()
 
     override suspend fun listNotebooks(): List<NotebookDTO> = sorted()
 
@@ -39,16 +41,33 @@ class InMemoryNotebookRepository : NotebookRepository {
     }
 
     override suspend fun deleteNotebook(id: String) {
-        notebooks.remove(id)
+        val nb = notebooks.remove(id) ?: return
+        deleted[id] = nb
     }
 
     override suspend fun restoreNotebook(id: String): NotebookDTO {
-        // 业务层保留软删除数据；假实现按重新登记处理
-        return notebooks[id] ?: throw DomainError.NotFound("notebook", id)
+        val nb = deleted.remove(id) ?: throw DomainError.NotFound("notebook", id)
+        notebooks[id] = nb
+        return nb
     }
 
     override suspend fun listSections(notebookId: String): List<SectionDTO> {
         return (sections[notebookId] ?: emptyList()).sortedBy { it.sortIndex }
+    }
+
+    override suspend fun createSection(notebookId: String, title: String): SectionDTO {
+        val list = sections.getOrPut(notebookId) { mutableListOf() }
+        val sec = SectionDTO(
+            id = "sec-${list.size + 1}", notebookId = notebookId,
+            title = title.ifBlank { "未命名分区" },
+            sortIndex = (list.maxOfOrNull { it.sortIndex } ?: -1) + 1,
+        )
+        list.add(sec)
+        return sec
+    }
+
+    override suspend fun deleteSection(id: String) {
+        sections.values.forEach { it.removeAll { sec -> sec.id == id } }
     }
 
     private fun sorted(): List<NotebookDTO> = notebooks.values.sortedBy { it.sortIndex }

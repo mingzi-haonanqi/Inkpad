@@ -29,7 +29,7 @@ import com.inkpad.app.dal.entity.*
         SnapshotEntity::class,
         KvEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class InkpadDatabase : RoomDatabase() {
@@ -52,6 +52,14 @@ abstract class InkpadDatabase : RoomDatabase() {
             }
         }
 
+        /** v2 → v3：text_block 增加 font_size_mm / color 列（消除 DTO 硬编码）。 */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE text_block ADD COLUMN font_size_mm REAL")
+                db.execSQL("ALTER TABLE text_block ADD COLUMN color TEXT")
+            }
+        }
+
         @Volatile
         private var INSTANCE: InkpadDatabase? = null
 
@@ -62,7 +70,7 @@ abstract class InkpadDatabase : RoomDatabase() {
                     InkpadDatabase::class.java,
                     NAME,
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             // FTS5 虚拟表（unicode61 分词，中文子串检索见方案待决策项）

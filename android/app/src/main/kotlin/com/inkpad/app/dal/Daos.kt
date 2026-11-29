@@ -18,9 +18,6 @@ interface NotebookDao {
     @Query("SELECT * FROM notebook WHERE deleted_at IS NULL ORDER BY sort_index")
     suspend fun listNotebooks(): List<NotebookEntity>
 
-    @Query("SELECT * FROM notebook WHERE deleted_at IS NOT NULL ORDER BY sort_index")
-    suspend fun listDeletedNotebooks(): List<NotebookEntity>
-
     @Query("SELECT * FROM notebook WHERE id = :id")
     suspend fun getNotebook(id: String): NotebookEntity?
 
@@ -48,6 +45,12 @@ interface NotebookDao {
 
     @Query("UPDATE section SET deleted_at = :ts WHERE id = :id")
     suspend fun softDeleteSection(id: String, ts: Long)
+
+    @Query("SELECT COALESCE(MAX(sort_index), 0) FROM section WHERE notebook_id = :nb")
+    suspend fun maxSectionSort(nb: String): Long
+
+    @Query("SELECT COUNT(*) FROM page WHERE notebook_id = :nb AND deleted_at IS NULL")
+    suspend fun pageCount(nb: String): Int
 }
 
 /** page / page_meta / stroke_chunk / tag / text_block / derived_graphic 访问。 */
@@ -65,12 +68,27 @@ interface PageDao {
     @Query("UPDATE page SET deleted_at = :ts WHERE id = :id")
     suspend fun softDeletePage(id: String, ts: Long)
 
+    @Query("UPDATE page SET deleted_at = NULL WHERE id = :id")
+    suspend fun restorePage(id: String)
+
     @Query("UPDATE page SET updated_at = :ts WHERE id = :id")
     suspend fun touchPage(id: String, ts: Long)
+
+    @Query("UPDATE page SET sort_index = :si WHERE id = :id")
+    suspend fun setPageSort(id: String, si: Long)
+
+    @Query("UPDATE page SET notebook_id = :nb, section_id = :sec, sort_index = :si WHERE id = :id")
+    suspend fun movePage(id: String, nb: String, sec: String?, si: Long)
+
+    @Query("SELECT COALESCE(MAX(sort_index), 0) FROM page WHERE notebook_id = :nb")
+    suspend fun maxPageSort(nb: String): Long
 
     // page_meta
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPageMeta(meta: PageMetaEntity)
+
+    @Query("SELECT * FROM page_meta WHERE page_id = :id")
+    suspend fun getPageMeta(id: String): PageMetaEntity?
 
     @Query("UPDATE page_meta SET title = :title WHERE page_id = :id")
     suspend fun setPageTitle(id: String, title: String)
@@ -85,9 +103,6 @@ interface PageDao {
     @Query("SELECT * FROM stroke_chunk WHERE page_id = :id ORDER BY chunk_no")
     suspend fun loadChunks(id: String): List<StrokeChunkEntity>
 
-    @Query("SELECT etag FROM stroke_chunk WHERE page_id = :id ORDER BY chunk_no")
-    suspend fun chunkEtags(id: String): List<String>
-
     // tag
     @Query("SELECT * FROM tag WHERE name = :name COLLATE NOCASE")
     suspend fun findTag(name: String): TagEntity?
@@ -98,8 +113,11 @@ interface PageDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPageTag(pt: PageTagEntity)
 
-    @Query("DELETE FROM page_tag WHERE page_id = :pageId AND tag_id = :tagId")
-    suspend fun removePageTag(pageId: String, tagId: String)
+    @Query("DELETE FROM page_tag WHERE page_id = :pageId")
+    suspend fun clearPageTags(pageId: String)
+
+    @Query("SELECT t.name FROM tag t JOIN page_tag pt ON pt.tag_id = t.id WHERE pt.page_id = :pageId ORDER BY t.name")
+    suspend fun listPageTags(pageId: String): List<String>
 
     // text_block
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -130,9 +148,6 @@ interface HistoryDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun appendOp(op: OpLogEntity): Long
 
-    @Query("SELECT * FROM op_log WHERE page_id = :id ORDER BY id DESC LIMIT :limit")
-    suspend fun recentOps(id: String, limit: Int): List<OpLogEntity>
-
     /** 最近一条「未撤销」的操作（undo 栈顶）。undone_at IS NULL。 */
     @Query("SELECT * FROM op_log WHERE page_id = :id AND undone_at IS NULL ORDER BY id DESC LIMIT 1")
     suspend fun lastUndoneOp(id: String): OpLogEntity?
@@ -147,12 +162,6 @@ interface HistoryDao {
     @Query("UPDATE op_log SET undone_at = NULL WHERE id = :id")
     suspend fun markRedone(id: Long)
 
-    @Query("SELECT * FROM op_log WHERE id = :id")
-    suspend fun getOp(id: Long): OpLogEntity?
-
-    @Insert(onConflict = OnConflictStrategy.ABORT)
-    suspend fun addSnapshot(snap: SnapshotEntity): Long
-
     @Query("SELECT * FROM snapshot WHERE scope = :scope AND (:target IS NULL OR target_id = :target) ORDER BY id DESC")
     suspend fun listSnapshots(scope: String, target: String?): List<SnapshotEntity>
 
@@ -165,9 +174,6 @@ interface HistoryDao {
 interface SearchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertIndex(idx: PageIndexEntity)
-
-    @Query("SELECT * FROM page_index WHERE page_id = :id")
-    suspend fun getIndex(id: String): PageIndexEntity?
 
     // FTS5：外部内容表 page_index，rowid 对齐其隐式 rowid。
     // 中文 bigram 切分（issue IKYLC8），2 字子串可检索。
@@ -188,9 +194,12 @@ interface SearchDao {
         "LEFT JOIN page pg ON pg.id = pi.page_id " +
         "LEFT JOIN notebook nb ON nb.id = pg.notebook_id " +
         "LEFT JOIN page_meta pm ON pm.page_id = pi.page_id " +
-        "WHERE page_fts MATCH :query ORDER BY bm25(page_fts) LIMIT :limit"
+        "WHERE page_fts MATCH :query " +
+        "AND (:notebookId IS NULL OR pg.notebook_id = :notebookId) " +
+        "AND pg.deleted_at IS NULL " +
+        "ORDER BY bm25(page_fts) LIMIT :limit"
     )
-    suspend fun search(query: String, limit: Int): List<SearchHit>
+    suspend fun search(query: String, limit: Int, notebookId: String?): List<SearchHit>
 
     data class SearchHit(
         val pageId: String,
@@ -259,4 +268,13 @@ interface StorageDao {
     // 背景资源占用（page.background 非空字节，TEXT 存 key/url）
     @Query("SELECT COALESCE(SUM(length(background)), 0) FROM page WHERE background IS NOT NULL")
     suspend fun backgroundBytes(): Long
+
+    // 清除可再生缓存：识别索引（page_index 可重建）按 scope 过滤。
+    // scope 语义：all = 全部；否则仅清理指定笔记本下页面的索引。
+    @Query("DELETE FROM page_index WHERE page_id IN (SELECT id FROM page WHERE :scope = 'all' OR notebook_id = :scope)")
+    suspend fun clearIndexCache(scope: String): Int
+
+    // 清除已撤销且不会再重做的 op_log（undo/redo 之外的纯历史日志）。
+    @Query("DELETE FROM op_log WHERE undone_at IS NOT NULL")
+    suspend fun clearUndoneOps(): Int
 }
