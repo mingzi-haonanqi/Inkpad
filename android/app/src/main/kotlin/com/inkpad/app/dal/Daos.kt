@@ -74,6 +74,13 @@ interface PageDao {
     @Query("UPDATE page SET updated_at = :ts WHERE id = :id")
     suspend fun touchPage(id: String, ts: Long)
 
+    // 乐观锁：读当前 revision（契约 2.6），写成功后 +1
+    @Query("SELECT revision FROM page WHERE id = :id")
+    suspend fun getRevision(id: String): Int?
+
+    @Query("UPDATE page SET revision = revision + 1 WHERE id = :id")
+    suspend fun incrementRevision(id: String)
+
     @Query("UPDATE page SET sort_index = :si WHERE id = :id")
     suspend fun setPageSort(id: String, si: Long)
 
@@ -95,6 +102,9 @@ interface PageDao {
 
     @Query("UPDATE page_meta SET star = :star WHERE page_id = :id")
     suspend fun setPageStar(id: String, star: Int)
+
+    @Query("UPDATE page SET template = :template WHERE id = :id")
+    suspend fun setPageTemplate(id: String, template: String)
 
     // stroke_chunk（32 笔/块，zstd 压缩）
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -273,6 +283,12 @@ interface StorageDao {
     // scope 语义：all = 全部；否则仅清理指定笔记本下页面的索引。
     @Query("DELETE FROM page_index WHERE page_id IN (SELECT id FROM page WHERE :scope = 'all' OR notebook_id = :scope)")
     suspend fun clearIndexCache(scope: String): Int
+
+    // 同步清理 page_fts（FTS5 外部内容表）：删除 page_index 已不存在的孤儿 rowid，
+    // 避免 clearIndexCache 后 FTS 残留脏数据（issue：page_index 与 page_fts 不一致）。
+    @SkipQueryVerification
+    @Query("DELETE FROM page_fts WHERE rowid NOT IN (SELECT rowid FROM page_index)")
+    suspend fun clearOrphanFts(): Int
 
     // 清除已撤销且不会再重做的 op_log（undo/redo 之外的纯历史日志）。
     @Query("DELETE FROM op_log WHERE undone_at IS NOT NULL")

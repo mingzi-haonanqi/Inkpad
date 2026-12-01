@@ -173,6 +173,7 @@ data class PageMetaDTO(
     val title: String,
     val revision: Int,
     val tags: List<String> = emptyList(),
+    val updatedAt: Long = 0,          // epoch 毫秒 UTC（契约 3.1）
     val layout: PageLayoutDTO = PageLayoutDTO(
         widthMm = 210.0, heightMm = 297.0,
         template = PaperTemplate.BLANK,
@@ -235,6 +236,7 @@ data class SettingsDTO(
                 recognitionEnabled = bool("recognitionEnabled", SettingsDefaults.RECOGNITION_ENABLED),
                 toolbarSize = str("toolbarSize") ?: SettingsDefaults.TOOLBAR_SIZE,
                 toolbarAutoHide = bool("toolbarAutoHide", SettingsDefaults.TOOLBAR_AUTO_HIDE),
+                autoBackupTarget = str("autoBackupTarget")?.takeIf { it.isNotEmpty() },
             )
         }
     }

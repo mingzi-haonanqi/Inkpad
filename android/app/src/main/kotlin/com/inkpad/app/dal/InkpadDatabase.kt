@@ -29,7 +29,7 @@ import com.inkpad.app.dal.entity.*
         SnapshotEntity::class,
         KvEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class InkpadDatabase : RoomDatabase() {
@@ -60,6 +60,13 @@ abstract class InkpadDatabase : RoomDatabase() {
             }
         }
 
+        /** v3 → v4：page 增加 revision 列（页面级乐观锁版本，契约 2.6）。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE page ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: InkpadDatabase? = null
 
@@ -70,7 +77,7 @@ abstract class InkpadDatabase : RoomDatabase() {
                     InkpadDatabase::class.java,
                     NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             // FTS5 虚拟表（unicode61 分词，中文子串检索见方案待决策项）

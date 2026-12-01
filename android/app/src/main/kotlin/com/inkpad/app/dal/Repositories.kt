@@ -106,7 +106,22 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
 
     override suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO {
         dao.getPage(pageId) ?: throw DomainError.NotFound("page", pageId)
-        dao.movePage(pageId, targetNotebookId, null, index.toLong())
+        // 真实重排：目标本现有页面按 sort_index 排序，把 page 插入到 index 位置后统一重编号，
+        // 避免 sort_index 冲突（index 是目标位置，不是 sort_index 字面值）。
+        val targetPages = dao.listPages(targetNotebookId).toMutableList()
+        val moving = dao.getPage(pageId) ?: throw DomainError.NotFound("page", pageId)
+        // 从原列表剔除自身（若同本移动），按目标 index 插入
+        targetPages.removeAll { it.id == pageId }
+        val insertAt = index.coerceIn(0, targetPages.size)
+        targetPages.add(insertAt, moving.copy(notebookId = targetNotebookId))
+        // 统一重编号 sort_index（步长 1000），并逐条写回
+        targetPages.forEachIndexed { i, p ->
+            if (p.id == pageId) {
+                dao.movePage(pageId, targetNotebookId, p.sectionId, (i + 1) * 1000L)
+            } else {
+                dao.setPageSort(p.id, (i + 1) * 1000L)
+            }
+        }
         return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
             ?: throw DomainError.NotFound("page", pageId)
     }
@@ -148,6 +163,8 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     }
 
     override suspend fun saveStrokes(pageId: String, strokes: List<StrokeDTO>, expectedRevision: Int): SaveResult {
+        // 乐观锁（契约 2.6）：所有写接口带 expectedRevision，不匹配抛 revisionMismatch，不做静默合并
+        checkRevision(pageId, expectedRevision)
         val ink = strokes.map { it.toInkStroke() }
         val chunks = StrokeStorage.chunkStrokes(pageId, ink)
         chunks.forEach { c ->
@@ -156,6 +173,7 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
             )
         }
         dao.touchPage(pageId, System.currentTimeMillis())
+        dao.incrementRevision(pageId)
         // 记录 op_log（add 差量）：payload 存完整笔迹序列化，undo 据此精确删除、redo 据此重建
         if (ink.isNotEmpty()) {
             db.historyDao().appendOp(
@@ -170,6 +188,8 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     }
 
     override suspend fun deleteStrokes(pageId: String, strokeIds: List<String>, expectedRevision: Int): SaveResult {
+        // 乐观锁校验先行（契约 2.6），空列表也要保证 revision 一致性
+        checkRevision(pageId, expectedRevision)
         if (strokeIds.isEmpty()) return SaveResult(revision = expectedRevision + 1, affectedChunks = emptyList())
         val toDelete = strokeIds.toSet()
         // 读取全部块，解压解码出所有笔迹
@@ -194,12 +214,26 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
             dao.upsertStrokeChunk(StrokeChunkEntity(pageId, c.chunkNo, ChunkCompress.compress(c.data), c.etag, 1))
         }
         dao.touchPage(pageId, System.currentTimeMillis())
+        dao.incrementRevision(pageId)
         return SaveResult(revision = expectedRevision + 1, affectedChunks = rebuilt.map { it.chunkNo })
+    }
+
+    /** 乐观锁校验（契约 2.6）：revision 不匹配抛 Conflict，不静默合并。 */
+    private suspend fun checkRevision(pageId: String, expectedRevision: Int) {
+        val actual = dao.getRevision(pageId)
+            ?: throw DomainError.NotFound("page", pageId)
+        if (actual != expectedRevision) {
+            throw DomainError.Conflict(
+                ConflictReason.REVISION_MISMATCH,
+                "expected $expectedRevision, actual $actual",
+            )
+        }
     }
 
     override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {
         patch.title?.let { dao.setPageTitle(pageId, it) }
         patch.star?.let { dao.setPageStar(pageId, if (it) 1 else 0) }
+        patch.template?.let { dao.setPageTemplate(pageId, it.name.lowercase()) }
         patch.tags?.let { tags ->
             // 全量替换该页标签（契约 4.2 tags 字段）
             dao.clearPageTags(pageId)
@@ -265,6 +299,7 @@ class RoomHistoryRepository(private val db: InkpadDatabase) : HistoryRepository 
             else -> return HistoryResult(emptyList())  // 暂不支持 transform 等类型
         }
         dao.markUndone(op.id, System.currentTimeMillis())
+        pageDao.incrementRevision(pageId)  // 写操作也递增 revision（契约 2.6）
         return HistoryResult(chunkNosOf(pageId))
     }
 
@@ -278,6 +313,7 @@ class RoomHistoryRepository(private val db: InkpadDatabase) : HistoryRepository 
             else -> return HistoryResult(emptyList())
         }
         dao.markRedone(op.id)
+        pageDao.incrementRevision(pageId)  // 写操作也递增 revision（契约 2.6）
         return HistoryResult(chunkNosOf(pageId))
     }
 
@@ -416,6 +452,8 @@ class RoomStorageService(private val db: InkpadDatabase) : StorageService {
         // 清可再生缓存：识别索引（可重建）+ 已撤销的历史日志（不再参与 undo/redo）。
         // scope 为 "all" 时清全部索引；否则按笔记本过滤。
         var cleared = dao.clearIndexCache(scope)
+        // 同步清理 page_fts 孤儿行，避免 FTS 残留脏数据
+        cleared += dao.clearOrphanFts()
         cleared += dao.clearUndoneOps()
         return cleared
     }
@@ -519,8 +557,9 @@ private fun PageEntity.toMetaDto(meta: PageMetaEntity?, tags: List<String> = emp
     id = id,
     notebookId = notebookId,
     title = meta?.title ?: "页面",
-    revision = 0,
+    revision = revision,
     tags = tags,
+    updatedAt = updatedAt,
     layout = PageLayoutDTO(
         widthMm = widthMm,
         heightMm = heightMm,
@@ -589,5 +628,6 @@ private fun SettingsDTO.toJson(): String =
     "{\"theme\":\"$theme\",\"defaultTool\":\"${defaultTool.name}\",\"strokeWidthLevel\":$strokeWidthLevel," +
         "\"eraserRadiusLevel\":$eraserRadiusLevel,\"palmRejectionEnabled\":$palmRejectionEnabled," +
         "\"palmRejectionLevel\":$palmRejectionLevel,\"recognitionEnabled\":$recognitionEnabled," +
-        "\"toolbarSize\":\"$toolbarSize\",\"toolbarAutoHide\":$toolbarAutoHide}"
+        "\"toolbarSize\":\"$toolbarSize\",\"toolbarAutoHide\":$toolbarAutoHide," +
+        "\"autoBackupTarget\":\"${autoBackupTarget ?: ""}\"}"
 

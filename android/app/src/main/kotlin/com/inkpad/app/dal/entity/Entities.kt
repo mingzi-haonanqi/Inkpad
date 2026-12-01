@@ -66,6 +66,7 @@ data class PageEntity(
     val background: String? = null,
     @ColumnInfo(name = "bg_kind") val bgKind: String? = null,  // none | pdf | image
     @ColumnInfo(name = "updated_at") val updatedAt: Long = 0,
+    @ColumnInfo(name = "revision") val revision: Int = 0,  // 页面级乐观锁版本，每次写 +1（契约 2.6）
     @ColumnInfo(name = "deleted_at") val deletedAt: Long? = null,
 )
 
