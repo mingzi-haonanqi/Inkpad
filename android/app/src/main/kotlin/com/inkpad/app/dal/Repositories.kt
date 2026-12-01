@@ -100,12 +100,19 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
         return page.toMetaDto(dao.getPageMeta(page.id), dao.listPageTags(page.id))
     }
 
-    override suspend fun reorderPages(notebookId: String, orderedIds: List<String>) {
-        orderedIds.forEachIndexed { i, id -> dao.setPageSort(id, (i + 1) * 1000L) }
+    override suspend fun reorderPages(notebookId: String, orderedIds: List<String>, expectedRevisions: Map<String, Int>) {
+        // 整本重排属多页结构操作，乐观锁按页校验（契约 2.6）：
+        // expectedRevisions 必须覆盖 orderedIds 每一页，缺失或 revision 不匹配抛 revisionMismatch。
+        // 校验全部通过后再落库，成功后逐页递增 revision。
+        orderedIds.forEach { id -> checkRevision(id, expectedRevisions[id] ?: -1) }
+        orderedIds.forEachIndexed { i, id ->
+            dao.setPageSort(id, (i + 1) * 1000L)
+            dao.incrementRevision(id)
+        }
     }
 
-    override suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO {
-        dao.getPage(pageId) ?: throw DomainError.NotFound("page", pageId)
+    override suspend fun movePage(pageId: String, targetNotebookId: String, index: Int, expectedRevision: Int): PageMetaDTO {
+        checkRevision(pageId, expectedRevision)
         // 真实重排：目标本现有页面按 sort_index 排序，把 page 插入到 index 位置后统一重编号，
         // 避免 sort_index 冲突（index 是目标位置，不是 sort_index 字面值）。
         val targetPages = dao.listPages(targetNotebookId).toMutableList()
@@ -122,16 +129,21 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
                 dao.setPageSort(p.id, (i + 1) * 1000L)
             }
         }
+        dao.incrementRevision(pageId)
         return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
             ?: throw DomainError.NotFound("page", pageId)
     }
 
-    override suspend fun deletePage(pageId: String) {
+    override suspend fun deletePage(pageId: String, expectedRevision: Int) {
+        checkRevision(pageId, expectedRevision)
         dao.softDeletePage(pageId, System.currentTimeMillis())
+        dao.incrementRevision(pageId)
     }
 
-    override suspend fun restorePage(pageId: String): PageMetaDTO {
+    override suspend fun restorePage(pageId: String, expectedRevision: Int): PageMetaDTO {
+        checkRevision(pageId, expectedRevision)
         dao.restorePage(pageId)
+        dao.incrementRevision(pageId)
         return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
             ?: throw DomainError.NotFound("page", pageId)
     }
@@ -230,7 +242,8 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
         }
     }
 
-    override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO {
+    override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch, expectedRevision: Int): PageMetaDTO {
+        checkRevision(pageId, expectedRevision)
         patch.title?.let { dao.setPageTitle(pageId, it) }
         patch.star?.let { dao.setPageStar(pageId, if (it) 1 else 0) }
         patch.template?.let { dao.setPageTemplate(pageId, it.name.lowercase()) }
@@ -242,6 +255,7 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
                 dao.insertPageTag(PageTagEntity(pageId, tag.id))
             }
         }
+        dao.incrementRevision(pageId)
         return dao.getPage(pageId)?.toMetaDto(dao.getPageMeta(pageId), dao.listPageTags(pageId))
             ?: throw DomainError.NotFound("page", pageId)
     }
@@ -261,7 +275,8 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     override suspend fun listTextBlocks(pageId: String): List<TextBlockDTO> =
         dao.listTextBlocks(pageId).map { it.toDto() }
 
-    override suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO): TextBlockDTO {
+    override suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO, expectedRevision: Int): TextBlockDTO {
+        checkRevision(pageId, expectedRevision)
         val e = TextBlockEntity(
             id = block.id.ifEmpty { Ulid.new() }, pageId = pageId, content = block.text,
             x = block.rect.x.toDouble(), y = block.rect.y.toDouble(),
@@ -269,11 +284,14 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
             createdAt = System.currentTimeMillis(),
         )
         dao.upsertTextBlock(e)
+        dao.incrementRevision(pageId)
         return e.toDto()
     }
 
-    override suspend fun deleteTextBlock(pageId: String, blockId: String) {
+    override suspend fun deleteTextBlock(pageId: String, blockId: String, expectedRevision: Int) {
+        checkRevision(pageId, expectedRevision)
         dao.deleteTextBlock(blockId)
+        dao.incrementRevision(pageId)
     }
 
     // ---- 辅助 ----

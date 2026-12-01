@@ -255,17 +255,19 @@ interface PageRepository {
     /** 新建页面（契约 4.2）。layout 指定纸张与背景，背景在同一事务内登记。 */
     suspend fun createPage(notebookId: String, layout: PageLayoutDTO, sectionId: String? = null): PageMetaDTO
 
-    /** 同笔记本内重排序（契约 4.2 reorderPages）。 */
-    suspend fun reorderPages(notebookId: String, orderedIds: List<String>)
+    /** 同笔记本内重排序（契约 4.2 reorderPages）。整本重排属多页结构操作，
+     *  乐观锁按页校验：expectedRevisions 必须覆盖 orderedIds 中每一页，
+     *  缺失或 revision 不匹配抛 revisionMismatch，成功后逐页递增 revision。 */
+    suspend fun reorderPages(notebookId: String, orderedIds: List<String>, expectedRevisions: Map<String, Int>)
 
     /** 跨本移动（契约 4.2 movePage），保留 page.id。 */
-    suspend fun movePage(pageId: String, targetNotebookId: String, index: Int): PageMetaDTO
+    suspend fun movePage(pageId: String, targetNotebookId: String, index: Int, expectedRevision: Int): PageMetaDTO
 
     /** 软删除页面（契约 4.2 deletePage），可从快照恢复。 */
-    suspend fun deletePage(pageId: String)
+    suspend fun deletePage(pageId: String, expectedRevision: Int)
 
     /** 恢复软删除页面（契约 4.2 restorePage）。 */
-    suspend fun restorePage(pageId: String): PageMetaDTO
+    suspend fun restorePage(pageId: String, expectedRevision: Int): PageMetaDTO
 
     suspend fun loadStrokes(pageId: String, chunkIndex: Int): List<StrokeDTO>
 
@@ -282,7 +284,7 @@ interface PageRepository {
     ): SaveResult
 
     /** 更新页面元数据（契约 4.2）。title/star/tags/template 可空表示不改。 */
-    suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch): PageMetaDTO
+    suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch, expectedRevision: Int): PageMetaDTO
 
     /** 返回本地文件 URL（契约 4.2），前端直接给渲染层。 */
     suspend fun backgroundUrl(pageId: String): String?
@@ -294,10 +296,10 @@ interface PageRepository {
     suspend fun listTextBlocks(pageId: String): List<TextBlockDTO>
 
     /** 插入或更新文本块（契约 text_block）。 */
-    suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO): TextBlockDTO
+    suspend fun upsertTextBlock(pageId: String, block: TextBlockDTO, expectedRevision: Int): TextBlockDTO
 
     /** 删除文本块。 */
-    suspend fun deleteTextBlock(pageId: String, blockId: String)
+    suspend fun deleteTextBlock(pageId: String, blockId: String, expectedRevision: Int)
 }
 
 // MARK: - 历史（撤销/重做）契约（契约 4.4）
