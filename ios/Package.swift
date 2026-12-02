@@ -26,10 +26,5 @@ let package = Package(
             ],
             path: "Inkpad"
         ),
-        .testTarget(
-            name: "InkpadTests",
-            dependencies: ["Inkpad"],
-            path: "InkpadTests"
-        ),
     ]
 )

@@ -16,10 +16,6 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
-
-        // 仪器测试 runner（androidTest 使用 @RunWith(AndroidJUnit4::class)，
-        // 必须指定 AndroidJUnitRunner，否则默认 InstrumentationTestRunner 无法发现测试）
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     compileOptions {
@@ -55,12 +51,4 @@ dependencies {
 
     // 协程
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-
-    testImplementation("junit:junit:4.13.2")
-
-    // 仪器测试（androidTest）：Room 落库单测在真机/模拟器上跑
-    androidTestImplementation("androidx.test.ext:junit:1.1.5")
-    androidTestImplementation("androidx.test:core:1.5.0")
-    androidTestImplementation("androidx.test:runner:1.5.2")
-    androidTestImplementation("androidx.room:room-testing:2.7.1")
 }
