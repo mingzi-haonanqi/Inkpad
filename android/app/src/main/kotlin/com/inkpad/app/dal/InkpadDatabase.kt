@@ -10,7 +10,9 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.inkpad.app.dal.entity.*
 
 @Database(
@@ -45,6 +47,21 @@ abstract class InkpadDatabase : RoomDatabase() {
     companion object {
         const val NAME = "inkpad.db"
 
+        /** FTS5 虚拟表建表回调。所有建库入口（生产 get() 与测试 inMemory）都必须注册，
+         *  否则 page_fts 缺失会导致 insertFts 抛 no such table。
+         *
+         *  注意：Room 2.7 使用 setDriver() 后，只会回调接收 SQLiteConnection 的新版
+         *  onCreate(SQLiteConnection)，旧版 onCreate(SupportSQLiteDatabase) 不再触发。 */
+        val FTS_CALLBACK = object : Callback() {
+            override fun onCreate(connection: SQLiteConnection) {
+                connection.prepare(
+                    "CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(" +
+                        "text, content='page_index', content_rowid='rowid', " +
+                        "tokenize='unicode61')"
+                ).use { it.step() }
+            }
+        }
+
         /** v1 → v2：op_log 增加 undone_at 墓碑列（undo/redo 持久游标）。 */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
@@ -78,16 +95,8 @@ abstract class InkpadDatabase : RoomDatabase() {
                     NAME,
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
-                    .addCallback(object : Callback() {
-                        override fun onCreate(db: SupportSQLiteDatabase) {
-                            // FTS5 虚拟表（unicode61 分词，中文子串检索见方案待决策项）
-                            db.execSQL(
-                                "CREATE VIRTUAL TABLE IF NOT EXISTS page_fts USING fts5(" +
-                                    "text, content='page_index', content_rowid='rowid', " +
-                                    "tokenize='unicode61')"
-                            )
-                        }
-                    })
+                    .addCallback(FTS_CALLBACK)
+                    .setDriver(BundledSQLiteDriver())
                     .build()
                     .also { INSTANCE = it }
             }

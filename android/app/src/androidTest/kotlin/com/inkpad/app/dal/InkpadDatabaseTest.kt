@@ -6,6 +6,7 @@
 package com.inkpad.app.dal
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.inkpad.canvas.CanvasPoint
@@ -29,7 +30,11 @@ class InkpadDatabaseTest {
         db = Room.inMemoryDatabaseBuilder(
             ApplicationProvider.getApplicationContext(),
             InkpadDatabase::class.java,
-        ).allowMainThreadQueries().build()
+        )
+            .addCallback(InkpadDatabase.FTS_CALLBACK)
+            .setDriver(BundledSQLiteDriver())
+            .allowMainThreadQueries()
+            .build()
     }
 
     @After
