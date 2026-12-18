@@ -211,6 +211,42 @@ interface SearchDao {
     )
     suspend fun search(query: String, limit: Int, notebookId: String?): List<SearchHit>
 
+    // ---- metadata 通道（标题 / 标签，M2-3 排期） ----
+
+    /** 按页标题检索（page_meta.title LIKE 子串匹配，忽略大小写）。 */
+    @Query(
+        "SELECT pg.id AS pageId, pg.notebook_id AS notebookId, " +
+        "COALESCE(nb.title, '') AS notebookTitle, " +
+        "COALESCE(pm.title, '') AS pageTitle, " +
+        "COALESCE(pm.star, 0) AS star, pg.updated_at AS updatedAt " +
+        "FROM page pg " +
+        "LEFT JOIN notebook nb ON nb.id = pg.notebook_id " +
+        "LEFT JOIN page_meta pm ON pm.page_id = pg.id " +
+        "WHERE pg.deleted_at IS NULL " +
+        "AND pm.title LIKE '%' || :query || '%' COLLATE NOCASE " +
+        "AND (:notebookId IS NULL OR pg.notebook_id = :notebookId) " +
+        "ORDER BY pg.updated_at DESC LIMIT :limit"
+    )
+    suspend fun searchByTitle(query: String, limit: Int, notebookId: String?): List<MetadataHit>
+
+    /** 按标签检索（tag.name LIKE 子串匹配）。 */
+    @Query(
+        "SELECT DISTINCT pg.id AS pageId, pg.notebook_id AS notebookId, " +
+        "COALESCE(nb.title, '') AS notebookTitle, " +
+        "COALESCE(pm.title, '') AS pageTitle, " +
+        "COALESCE(pm.star, 0) AS star, pg.updated_at AS updatedAt " +
+        "FROM page pg " +
+        "JOIN page_tag pt ON pt.page_id = pg.id " +
+        "JOIN tag t ON t.id = pt.tag_id " +
+        "LEFT JOIN notebook nb ON nb.id = pg.notebook_id " +
+        "LEFT JOIN page_meta pm ON pm.page_id = pg.id " +
+        "WHERE pg.deleted_at IS NULL " +
+        "AND t.name LIKE '%' || :query || '%' COLLATE NOCASE " +
+        "AND (:notebookId IS NULL OR pg.notebook_id = :notebookId) " +
+        "ORDER BY pg.updated_at DESC LIMIT :limit"
+    )
+    suspend fun searchByTag(query: String, limit: Int, notebookId: String?): List<MetadataHit>
+
     data class SearchHit(
         val pageId: String,
         val conf: Double,
@@ -218,6 +254,15 @@ interface SearchDao {
         val notebookId: String?,
         val notebookTitle: String,
         val pageTitle: String,
+    )
+
+    data class MetadataHit(
+        val pageId: String,
+        val notebookId: String?,
+        val notebookTitle: String,
+        val pageTitle: String,
+        val star: Int,
+        val updatedAt: Long,
     )
 }
 

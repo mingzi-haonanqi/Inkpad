@@ -283,6 +283,14 @@ interface PageRepository {
         expectedRevision: Int,
     ): SaveResult
 
+    /** 替换一条笔迹（橡皮局部擦除用）：删除 oldStrokeId，写入 newStroke，单次乐观锁操作。 */
+    suspend fun replaceStroke(
+        pageId: String,
+        oldStrokeId: String,
+        newStroke: StrokeDTO,
+        expectedRevision: Int,
+    ): SaveResult
+
     /** 更新页面元数据（契约 4.2）。title/star/tags/template 可空表示不改。 */
     suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch, expectedRevision: Int): PageMetaDTO
 

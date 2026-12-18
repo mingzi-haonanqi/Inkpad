@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 砚 Inkpad 桌面图标 · 钢笔尖
+         蓝色圆角底 + 白色钢笔尖，主色 #2F6BFF。
+         钢笔尖图形取自 Material Design Icons fountain-pen-tip（Apache 2.0 免费商用），
+         通过 group 平移缩放，把 24×24 的标准 path 居中到 108×108 画布。 -->
+
+    <!-- 蓝色圆角方块背景 -->
+    <path
+        android:fillColor="#2F6BFF"
+        android:pathData="M24,0 L84,0 A24,24 0 0 1 108,24 L108,84 A24,24 0 0 1 84,108 L24,108 A24,24 0 0 1 0,84 L0,24 A24,24 0 0 1 24,0 Z" />
+
+    <!-- 白色钢笔尖（fountain-pen-tip，24×24 坐标放大 4 倍并居中偏移） -->
+    <group
+        android:scaleX="4"
+        android:scaleY="4"
+        android:translateX="6"
+        android:translateY="6">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M7,2C5.9,2 5,2.9 5,4V7.28L12,17L19,7.28V4C19,2.9 18.1,2 17,2H7M17,6H7V4H17V6M9,9H15V11H9V9Z" />
+    </group>
+</vector>

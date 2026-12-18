@@ -1,0 +1,9 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <title>砚 Inkpad 桌面图标</title>
+  <desc>墨砚极简：一滴白墨落入蓝色砚台，呼应「砚」的命名与纸墨美学</desc>
+  <rect width="512" height="512" rx="112" fill="#2F6BFF"/>
+  <ellipse cx="256" cy="304" rx="152" ry="116" fill="#1B3F8F"/>
+  <ellipse cx="256" cy="280" rx="116" ry="86" fill="#0E2A66"/>
+  <path d="M256 96 C256 126 218 148 218 178 a38 38 0 0 0 76 0 C294 148 256 126 256 96 Z" fill="#FDFDFB"/>
+  <ellipse cx="256" cy="280" rx="46" ry="32" fill="#5B8CFF"/>
+</svg>

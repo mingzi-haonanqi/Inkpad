@@ -3,6 +3,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
 
@@ -25,6 +26,9 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    buildFeatures {
+        compose = true
+    }
 }
 
 // Room 导出 schema（配合 @Database(exportSchema = true)），
@@ -37,6 +41,20 @@ dependencies {
     implementation(project(":canvas"))
     implementation(project(":contract"))
     implementation(project(":render"))
+
+    // Jetpack Compose（BOM 统一版本）
+    val composeBom = platform("androidx.compose:compose-bom:2024.09.03")
+    implementation(composeBom)
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
+    debugImplementation("androidx.compose.ui:ui-tooling")
 
     // Room 2.7（room-ktx 已合并进 runtime；配合 sqlite-bundled 提供带 FTS5 的 SQLite）
     implementation("androidx.room:room-runtime:2.7.1")

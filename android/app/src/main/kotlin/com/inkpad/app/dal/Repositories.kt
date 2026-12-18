@@ -7,6 +7,7 @@
 package com.inkpad.app.dal
 
 import com.inkpad.canvas.InkStroke
+import com.inkpad.canvas.SearchCore
 import com.inkpad.canvas.StrokeStorage
 import com.inkpad.contract.*
 import com.inkpad.app.dal.entity.*
@@ -177,8 +178,15 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
     override suspend fun saveStrokes(pageId: String, strokes: List<StrokeDTO>, expectedRevision: Int): SaveResult {
         // 乐观锁（契约 2.6）：所有写接口带 expectedRevision，不匹配抛 revisionMismatch，不做静默合并
         checkRevision(pageId, expectedRevision)
+        if (strokes.isEmpty()) return SaveResult(revision = expectedRevision + 1, affectedChunks = emptyList())
         val ink = strokes.map { it.toInkStroke() }
-        val chunks = StrokeStorage.chunkStrokes(pageId, ink)
+        // 追加语义（关键修复）：读取该页已有全部笔迹，与新增笔迹合并后整体重写。
+        // 若只对新增笔迹单独 chunkStrokes（chunkNo 从 0 起）会覆盖已有块，导致只留最后一笔。
+        val existing = dao.loadChunks(pageId)
+            .flatMap { c -> StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)) }
+        val merged = existing + ink
+        dao.clearChunks(pageId)
+        val chunks = StrokeStorage.chunkStrokes(pageId, merged)
         chunks.forEach { c ->
             dao.upsertStrokeChunk(
                 StrokeChunkEntity(pageId, c.chunkNo, ChunkCompress.compress(c.data), c.etag, 1)
@@ -187,15 +195,13 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
         dao.touchPage(pageId, System.currentTimeMillis())
         dao.incrementRevision(pageId)
         // 记录 op_log（add 差量）：payload 存完整笔迹序列化，undo 据此精确删除、redo 据此重建
-        if (ink.isNotEmpty()) {
-            db.historyDao().appendOp(
-                OpLogEntity(
-                    pageId = pageId, type = "add",
-                    payload = OpPayload.encode(ink),
-                    createdAt = System.currentTimeMillis(),
-                )
+        db.historyDao().appendOp(
+            OpLogEntity(
+                pageId = pageId, type = "add",
+                payload = OpPayload.encode(ink),
+                createdAt = System.currentTimeMillis(),
             )
-        }
+        )
         return SaveResult(revision = expectedRevision + 1, affectedChunks = chunks.map { it.chunkNo })
     }
 
@@ -240,6 +246,40 @@ class RoomPageRepository(private val db: InkpadDatabase) : PageRepository {
                 "expected $expectedRevision, actual $actual",
             )
         }
+    }
+
+    override suspend fun replaceStroke(
+        pageId: String,
+        oldStrokeId: String,
+        newStroke: StrokeDTO,
+        expectedRevision: Int,
+    ): SaveResult {
+        checkRevision(pageId, expectedRevision)
+        // 读取全部笔迹，删除旧笔迹、追加残留笔迹，整体重写（单次乐观锁操作，避免两次 revision 竞争）
+        val chunks = dao.loadChunks(pageId)
+        val all = chunks.flatMap { c -> StrokeStorage.decodeStrokes(ChunkCompress.decompress(c.data)) }
+        val removed = all.filter { it.id == oldStrokeId }
+        val remaining = all.filter { it.id != oldStrokeId }
+        val newInk = newStroke.toInkStroke()
+        val rebuiltList = remaining + newInk
+        // 记录 op_log（erase + add 合并语义：payload 存被删笔迹，undo 恢复旧笔、redo 再替换）
+        if (removed.isNotEmpty()) {
+            db.historyDao().appendOp(
+                OpLogEntity(
+                    pageId = pageId, type = "erase",
+                    payload = OpPayload.encode(removed),
+                    createdAt = System.currentTimeMillis(),
+                )
+            )
+        }
+        dao.clearChunks(pageId)
+        val rebuilt = StrokeStorage.chunkStrokes(pageId, rebuiltList)
+        rebuilt.forEach { c ->
+            dao.upsertStrokeChunk(StrokeChunkEntity(pageId, c.chunkNo, ChunkCompress.compress(c.data), c.etag, 1))
+        }
+        dao.touchPage(pageId, System.currentTimeMillis())
+        dao.incrementRevision(pageId)
+        return SaveResult(revision = expectedRevision + 1, affectedChunks = rebuilt.map { it.chunkNo })
     }
 
     override suspend fun updatePageMeta(pageId: String, patch: PageMetaPatch, expectedRevision: Int): PageMetaDTO {
@@ -378,17 +418,49 @@ class RoomSearchRepository(private val db: InkpadDatabase) : SearchRepository {
         val q = Bigram.tokenize(query)
         if (q.isEmpty()) return PageOf(emptyList(), null)
         // scope = 检索范围（library / notebook / page）；filters 可含 notebookId 精确过滤。
-        // 当前索引仅覆盖识别文本（recognized 通道），metadata 通道属待排期能力（Python 参考同样单通道）。
         val notebookId = filters["notebookId"]?.takeIf { it.isNotBlank() }
             ?: if (scope == "notebook" || scope == "page") filters["id"]?.takeIf { it.isNotBlank() } else null
-        val hits = dao.search(q, 50, notebookId).map {
-            SearchHitDTO(
+
+        // ---- 双通道合并（M2-3）：元数据优先 + 识别文本 ----
+        // 1) metadata 通道：标题 / 标签（权重 1.0，星标优先）
+        val metadataHits = searchMetadata(query, notebookId)
+        // 2) recognized 通道：识别文本 FTS（权重 0.8，低置信 ×0.6）
+        val recognizedHits = dao.search(q, 50, notebookId).map {
+            SearchCore.SearchHit(
                 pageId = it.pageId, notebookId = it.notebookId ?: "", notebookTitle = it.notebookTitle,
-                pageTitle = it.pageTitle,
-                kind = "recognized", snippet = it.snippet, score = it.conf,
+                pageTitle = it.pageTitle, kind = SearchCore.HitKind.RECOGNIZED,
+                snippet = it.snippet, score = SearchCore.recognizedScore(it.conf.toDouble(), it.conf),
+                confidence = it.conf,
             )
         }
-        return PageOf(hits, null)
+
+        // 复用 SearchCore 的合并/排序逻辑（元数据去重优先，识别过滤门槛）
+        val merged = SearchCore.mergeHits(metadataHits, recognizedHits)
+        val sorted = SearchCore.sortHits(merged)
+        return PageOf(sorted.map { it.toDto() }, null)
+    }
+
+    /** metadata 通道：标题 + 标签检索，星标/更新时间排序。 */
+    private suspend fun searchMetadata(query: String, notebookId: String?): List<SearchCore.SearchHit> {
+        val hits = mutableListOf<SearchCore.SearchHit>()
+        // 标题命中
+        dao.searchByTitle(query, 50, notebookId).forEach {
+            hits.add(SearchCore.SearchHit(
+                pageId = it.pageId, notebookId = it.notebookId ?: "", notebookTitle = it.notebookTitle,
+                pageTitle = it.pageTitle, kind = SearchCore.HitKind.METADATA,
+                score = SearchCore.METADATA_WEIGHT, star = it.star != 0, updatedAt = it.updatedAt,
+            ))
+        }
+        // 标签命中（snippet 记录命中的标签名）
+        dao.searchByTag(query, 50, notebookId).forEach {
+            hits.add(SearchCore.SearchHit(
+                pageId = it.pageId, notebookId = it.notebookId ?: "", notebookTitle = it.notebookTitle,
+                pageTitle = it.pageTitle, kind = SearchCore.HitKind.METADATA,
+                snippet = "标签匹配", score = SearchCore.METADATA_WEIGHT, star = it.star != 0,
+                updatedAt = it.updatedAt,
+            ))
+        }
+        return hits
     }
 
     override suspend fun emptyState(): EmptyStateDTO {
@@ -604,6 +676,21 @@ private fun DerivedGraphicEntity.toDto(): DerivedGraphicDTO = DerivedGraphicDTO(
     spec = spec,
     rect = decodeRect(rect),
     createdAt = createdAt,
+)
+
+/** SearchCore.SearchHit → 契约 SearchHitDTO。 */
+private fun SearchCore.SearchHit.toDto(): SearchHitDTO = SearchHitDTO(
+    pageId = pageId,
+    notebookId = notebookId,
+    notebookTitle = notebookTitle,
+    pageTitle = pageTitle,
+    kind = when (kind) {
+        SearchCore.HitKind.METADATA -> "metadata"
+        SearchCore.HitKind.RECOGNIZED -> "recognized"
+    },
+    snippet = snippet,
+    rect = rect?.let { RectI(it[0], it[1], it[2], it[3]) },
+    score = score,
 )
 
 private fun RectI.encodeRect(): ByteArray {

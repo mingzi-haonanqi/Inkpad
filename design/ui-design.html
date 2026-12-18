@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>砚 Inkpad · UI 界面设计稿</title>
+<style>
+  :root {
+    --paper: #FDFDFB;
+    --ink: #16181D;
+    --surface: #F5F5F3;
+    --primary: #2F6BFF;
+    --primary-dark: #5B8CFF;
+    --danger: #E5484D;
+    --border: #E0E0E0;
+    --muted: #888780;
+    --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #1B1D21;
+    color: var(--ink);
+    padding: 48px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+  }
+  .page-header { text-align: center; color: #EDEFF2; max-width: 720px; }
+  .page-header h1 { font-size: 28px; font-weight: 500; letter-spacing: 0.5px; }
+  .page-header p { font-size: 14px; color: #9BA0AA; margin-top: 8px; line-height: 1.7; }
+  .section { width: 100%; max-width: 1080px; }
+  .section-title {
+    color: #EDEFF2; font-size: 18px; font-weight: 500;
+    margin-bottom: 20px; padding-left: 12px;
+    border-left: 3px solid var(--primary);
+  }
+  .screen-row {
+    display: flex; flex-wrap: wrap; gap: 32px; justify-content: center;
+  }
+  .screen {
+    width: 320px; background: var(--paper);
+    border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    overflow: hidden; position: relative;
+  }
+  .screen .caption {
+    position: absolute; top: -28px; left: 0;
+    color: #9BA0AA; font-size: 12px;
+  }
+
+  /* ===== 书写页 ===== */
+  .writing-page { height: 620px; display: flex; flex-direction: column; }
+  .writing-topbar {
+    height: 40px; display: flex; align-items: center; justify-content: space-between;
+    padding: 0 16px; flex-shrink: 0;
+  }
+  .writing-topbar .back { width: 20px; height: 20px; }
+  .writing-topbar .zoom {
+    font-size: 12px; color: var(--muted);
+    border: 1px solid #D3D1C7; border-radius: 12px; padding: 2px 10px;
+  }
+  .writing-canvas { flex: 1; position: relative; overflow: hidden; }
+  .stroke { position: absolute; }
+  .writing-canvas svg { position: absolute; top: 0; left: 0; }
+
+  .toolbar-dock {
+    position: absolute; bottom: 16px; left: 16px; right: 16px;
+    background: #FFFFFF; border: 1px solid var(--border); border-radius: 18px;
+    padding: 8px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .toolbar-main { display: flex; align-items: center; gap: 8px; }
+  .tool-btn {
+    width: 52px; height: 52px; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border: 1px solid #D3D1C7;
+    transition: background var(--ease) 0.22s;
+  }
+  .tool-btn.active { background: var(--primary); border-color: var(--primary); }
+  .tool-btn.active svg * { stroke: #FFFFFF; }
+  .tool-label { font-size: 11px; color: var(--muted); text-align: center; margin-top: 2px; }
+
+  .undo-redo {
+    position: absolute; left: 16px; bottom: 108px;
+    display: flex; gap: 8px;
+  }
+  .undo-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    background: var(--surface); border: 1px solid #D3D1C7;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* ===== 库抽屉 ===== */
+  .library-drawer {
+    height: 360px; background: #FFFFFF; border-radius: 20px 20px 0 0;
+    display: flex; flex-direction: column; padding: 16px;
+  }
+  .search-bar {
+    height: 36px; background: var(--surface); border-radius: 18px;
+    display: flex; align-items: center; gap: 8px; padding: 0 14px;
+    color: var(--muted); font-size: 13px; margin-bottom: 12px;
+  }
+  .notebook-item {
+    height: 56px; border: 1px solid var(--border); border-radius: 12px;
+    display: flex; align-items: center; gap: 12px; padding: 0 12px;
+    margin-bottom: 8px; background: var(--paper);
+  }
+  .notebook-avatar {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: rgba(47,107,255,0.15); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 500; flex-shrink: 0;
+  }
+  .notebook-meta { flex: 1; }
+  .notebook-meta .name { font-size: 14px; font-weight: 500; color: var(--ink); }
+  .notebook-meta .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .new-notebook {
+    height: 56px; border-radius: 12px; background: var(--primary);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    color: #FFFFFF; font-size: 14px; font-weight: 500;
+  }
+
+  /* ===== 搜索 ===== */
+  .search-screen { height: 300px; background: #FFFFFF; display: flex; flex-direction: column; padding: 16px; }
+  .result-item {
+    height: 48px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--paper); padding: 8px 14px; margin-bottom: 8px;
+  }
+  .result-item .title { font-size: 14px; font-weight: 500; color: var(--ink); }
+  .result-item .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* ===== 设置 ===== */
+  .settings-screen { height: 300px; background: #FFFFFF; padding: 16px; }
+  .settings-group-title { font-size: 14px; font-weight: 500; color: var(--ink); margin: 8px 0; }
+  .setting-row {
+    height: 40px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--paper); display: flex; align-items: center;
+    justify-content: space-between; padding: 0 14px; margin-bottom: 8px;
+  }
+  .setting-row .label { font-size: 13px; color: var(--ink); }
+  .toggle { width: 20px; height: 20px; border-radius: 50%; background: var(--primary); position: relative; }
+  .toggle::after {
+    content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+    width: 10px; height: 10px; border-radius: 50%; background: #FFFFFF;
+  }
+  .note-note { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="page-header">
+  <h1>砚 Inkpad · UI 界面设计稿</h1>
+  <p>纯本地手写笔记 App · 纸的隐喻 · 工具隐形原则<br>
+  三级对比度阶梯：墨 ≥12:1 / 工具 ≤3:1 / 主色蓝 #2F6BFF · 纸色 #FDFDFB</p>
+</div>
+
+<!-- ===== 书写页 ===== -->
+<div class="section">
+  <div class="section-title">书写页 · 全屏纸面（使用占比 90%）</div>
+  <div class="screen-row">
+    <div class="screen">
+      <span class="caption">书写页</span>
+      <div class="writing-page">
+        <div class="writing-topbar">
+          <svg class="back" viewBox="0 0 24 24" fill="none">
+            <path d="M15 5 L8 12 L15 19" stroke="#16181D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="zoom">100%</span>
+        </div>
+        <div class="writing-canvas">
+          <svg width="320" height="540" viewBox="0 0 320 540">
+            <path d="M30 80 Q48 68 66 86 T108 78 Q122 74 136 82" stroke="#16181D" stroke-width="3" stroke-linecap="round" fill="none"/>
+            <path d="M30 100 Q52 92 70 104 T120 100" stroke="#16181D" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <path d="M30 122 Q44 116 58 126 T96 122" stroke="#16181D" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <path d="M30 146 Q50 138 74 150 T130 144" stroke="#2F6BFF" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <circle cx="200" cy="250" r="30" fill="none" stroke="#16181D" stroke-width="2"/>
+            <path d="M184 266 L216 250" stroke="#16181D" stroke-width="2"/>
+            <text x="176" y="286" font-size="12" fill="#888780">泰勒展开</text>
+          </svg>
+          <div class="undo-redo">
+            <div class="undo-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M8 6 L4 10 L8 14 M4 10 H14 a6 6 0 0 1 0 12" stroke="#16181D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="undo-btn">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <path d="M16 6 L20 10 L16 14 M20 10 H10 a6 6 0 0 0 0 12" stroke="#888780" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+          <div class="toolbar-dock">
+            <div class="toolbar-main">
+              <div class="tool-btn active">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+                  <path d="M5 20 L14 11 M18 7 L15 4 L18 7 Z M14 11 L16 9" stroke="#16181D" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <div class="tool-btn">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+                  <rect x="4" y="4" width="16" height="16" rx="3" stroke="#16181D" stroke-width="2"/>
+                  <path d="M4 16 L20 4" stroke="#16181D" stroke-width="2"/>
+                </svg>
+              </div>
+              <div class="tool-btn">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+                  <path d="M4 18 H20 M4 12 H14" stroke="#16181D" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M18 12 h0" stroke="#F5A623" stroke-width="4" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <div class="tool-btn">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none">
+                  <circle cx="12" cy="12" r="4" stroke="#16181D" stroke-width="2"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 纸张模板 -->
+    <div class="screen" style="height:320px; padding:16px;">
+      <span class="caption">纸张模板（R18）</span>
+      <div style="font-size:14px;font-weight:500;color:var(--ink);margin-bottom:12px;">纸张选择</div>
+      <div style="display:flex;gap:12px;">
+        <div style="flex:1;height:120px;border:1px solid #D3D1C7;border-radius:10px;background:var(--paper);position:relative;">
+          <svg width="100%" height="100%" viewBox="0 0 90 120">
+            <g stroke="#E8E8E4" stroke-width="0.6">
+              <line x1="10" y1="20" x2="80" y2="20"/><line x1="10" y1="40" x2="80" y2="40"/><line x1="10" y1="60" x2="80" y2="60"/><line x1="10" y1="80" x2="80" y2="80"/><line x1="10" y1="100" x2="80" y2="100"/>
+              <line x1="25" y1="10" x2="25" y2="110"/><line x1="40" y1="10" x2="40" y2="110"/><line x1="55" y1="10" x2="55" y2="110"/><line x1="70" y1="10" x2="70" y2="110"/>
+            </g>
+          </svg>
+          <span style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);">方格</span>
+        </div>
+        <div style="flex:1;height:120px;border:1px solid #D3D1C7;border-radius:10px;background:var(--paper);position:relative;">
+          <svg width="100%" height="100%" viewBox="0 0 90 120">
+            <g stroke="#E8E8E4" stroke-width="0.6">
+              <line x1="10" y1="30" x2="80" y2="30"/><line x1="10" y1="52" x2="80" y2="52"/><line x1="10" y1="74" x2="80" y2="74"/><line x1="10" y1="96" x2="80" y2="96"/>
+            </g>
+          </svg>
+          <span style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);">草稿横线</span>
+        </div>
+        <div style="flex:1;height:120px;border:1px solid #D3D1C7;border-radius:10px;background:var(--paper);position:relative;">
+          <svg width="100%" height="100%" viewBox="0 0 90 120">
+            <g stroke="#E8E8E4" stroke-width="0.6">
+              <line x1="10" y1="30" x2="80" y2="30"/><line x1="10" y1="52" x2="80" y2="52"/><line x1="10" y1="74" x2="80" y2="74"/><line x1="10" y1="96" x2="80" y2="96"/>
+            </g>
+          </svg>
+          <span style="position:absolute;bottom:6px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--muted);">直线</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 库抽屉 ===== -->
+<div class="section">
+  <div class="section-title">库 · 覆盖抽屉（使用占比 8%）</div>
+  <div class="screen-row">
+    <div class="screen">
+      <span class="caption">库抽屉（60% 高，覆盖不重排）</span>
+      <div class="library-drawer">
+        <div class="search-bar">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+            <circle cx="11" cy="11" r="6" stroke="#888780" stroke-width="2"/>
+            <path d="M16 16 L20 20" stroke="#888780" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          搜索笔记本、标签
+        </div>
+        <div class="notebook-item">
+          <div class="notebook-avatar">数</div>
+          <div class="notebook-meta"><div class="name">数学笔记</div><div class="sub">12 页 · 2 分钟前</div></div>
+        </div>
+        <div class="notebook-item">
+          <div class="notebook-avatar">物</div>
+          <div class="notebook-meta"><div class="name">物理笔记</div><div class="sub">8 页 · 昨天</div></div>
+        </div>
+        <div class="notebook-item">
+          <div class="notebook-avatar">英</div>
+          <div class="notebook-meta"><div class="name">英语词汇</div><div class="sub">20 页 · 3 天前</div></div>
+        </div>
+        <div class="new-notebook">＋ 新建笔记本</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 搜索 + 设置 ===== -->
+<div class="section">
+  <div class="section-title">搜索 · 全屏覆盖层（1.5%）&nbsp;&nbsp;+&nbsp;&nbsp;设置 · 抽屉内二级页（0.5%）</div>
+  <div class="screen-row">
+    <div class="screen">
+      <span class="caption">搜索覆盖层</span>
+      <div class="search-screen">
+        <div class="search-bar" style="margin-bottom:12px;">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+            <circle cx="11" cy="11" r="6" stroke="#888780" stroke-width="2"/>
+            <path d="M16 16 L20 20" stroke="#888780" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          泰勒展开
+        </div>
+        <div class="result-item"><div class="title">泰勒展开公式推导</div><div class="sub">数学笔记 · 第 3 页 · 识别结果</div></div>
+        <div class="result-item"><div class="title">泰勒级数练习题</div><div class="sub">数学笔记 · 第 7 页 · 标签匹配</div></div>
+        <div class="result-item"><div class="title">泰勒 · 草稿</div><div class="sub">数学笔记 · 标题匹配</div></div>
+      </div>
+    </div>
+
+    <div class="screen">
+      <span class="caption">设置页</span>
+      <div class="settings-screen">
+        <div class="settings-group-title">手感偏好</div>
+        <div class="setting-row"><span class="label">防误触灵敏度</span><div class="toggle"></div></div>
+        <div class="setting-row"><span class="label">工具栏自动隐藏</span><div class="toggle"></div></div>
+        <div class="settings-group-title">数据与备份</div>
+        <div class="setting-row"><span class="label">导出备份包</span><span class="note-note">上次备份 3 天前</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

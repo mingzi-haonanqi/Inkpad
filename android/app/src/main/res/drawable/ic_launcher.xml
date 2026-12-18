@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 砚 Inkpad 桌面图标 · 墨砚极简
+         白墨滴落入蓝砚，主色 #2F6BFF，呼应「砚」命名。
+         矢量图标适配所有密度（mdpi~xxxhdpi），无需多套 PNG。 -->
+
+    <!-- 底色圆角方块 -->
+    <path
+        android:fillColor="#2F6BFF"
+        android:pathData="M24,0 L84,0 A24,24 0 0 1 108,24 L108,84 A24,24 0 0 1 84,108 L24,108 A24,24 0 0 1 0,84 L0,24 A24,24 0 0 1 24,0 Z" />
+
+    <!-- 砚台外沿（深蓝） -->
+    <path
+        android:fillColor="#1B3F8F"
+        android:pathData="M22,64 C22,46 44,34 54,34 C64,34 86,46 86,64 C86,76 78,82 54,82 C30,82 22,76 22,64 Z" />
+
+    <!-- 砚池（最深蓝） -->
+    <path
+        android:fillColor="#0E2A66"
+        android:pathData="M30,60 C30,48 44,40 54,40 C64,40 78,48 78,60 C78,68 72,72 54,72 C36,72 30,68 30,60 Z" />
+
+    <!-- 墨滴（纸白） -->
+    <path
+        android:fillColor="#FDFDFB"
+        android:pathData="M54,22 C54,28 46,33 46,39 A8,8 0 0 0 62,39 C62,33 54,28 54,22 Z" />
+
+    <!-- 砚池高光（亮蓝） -->
+    <path
+        android:fillColor="#5B8CFF"
+        android:pathData="M44,60 C44,55 48,52 54,52 C60,52 64,55 64,60 C64,64 60,66 54,66 C48,66 44,64 44,60 Z" />
+</vector>
